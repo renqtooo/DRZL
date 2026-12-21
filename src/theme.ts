@@ -39,7 +39,7 @@ export function weatherTheme(current: Current | undefined, dark: boolean, loaded
     } });
   }
   return {
-    ...base, roundness: radius.xs, fonts, animation: { ...base.animation, scale: reduced ? 0 : 1 },
+    ...base, roundness: radius.xs, fonts, brandFont: loaded ? 'Righteous' : undefined, animation: { ...base.animation, scale: reduced ? 0 : 1 },
     colors: {
       ...base.colors, primary, onPrimary: dark ? '#0A2540' : '#FFFFFF', primaryContainer: swatch[6]!,
       onPrimaryContainer: dark ? '#E1F0FF' : '#1B4271',

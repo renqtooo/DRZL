@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Image, Linking, RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import MaterialIcon from '@expo/vector-icons/MaterialCommunityIcons';
-import { ActivityIndicator, BottomNavigation, Button, SegmentedButtons, TouchableRipple, Icon, IconButton, List, PaperProvider, Snackbar, Switch, Text } from 'react-native-paper';
+import { ActivityIndicator, Button, SegmentedButtons, TouchableRipple, Icon, IconButton, List, PaperProvider, Snackbar, Switch, Text } from 'react-native-paper';
 import { randomUUID } from 'expo-crypto';
 import { allowReminders, cancelReminder, deviceStore, exportFile, importFile, listenForRating, remindersSupported, scheduleReminder } from './device';
 import { CityForm, GarmentForm, OutfitForm, PlanForm, localDate, parseLocal, planSummary } from './forms';
@@ -14,14 +14,14 @@ import { confirmTouch, usePreferences } from './preferences';
 import { useJournal } from './useJournal';
 import { getWeather, placeKey, readingForWindow } from './weather';
 import { recommend, wornAt } from './advice';
-import { activityNames, catalogue, comfortNames, hour, minute, parseJournal, slotNames, time, type Activity, type Comfort, type Garment, type Outfit,
+import { activityNames, catalogue, comfortNames, hour, minute, parseJournal, slotNames, time, weatherLabel, type Activity, type Comfort, type Garment, type Outfit,
   type Outing, type Phase, type Place, type Plan, type Rating, type Weather } from './model';
 
 type Dialog = 'city' | 'settings' | 'plan' | 'outfit' | 'history' | 'why' | 'return' | 'change' | 'extend' | 'garment' | 'delete' | 'import' | 'mixed' | 'correctPlan' | 'correctOutfit';
 const tabs = [
   { key: 'today', title: 'Oggi', focusedIcon: 'weather-partly-cloudy' },
   { key: 'history', title: 'Storico', focusedIcon: 'history' },
-  { key: 'closet', title: 'Guardaroba', focusedIcon: 'hanger' },
+  { key: 'closet', title: 'Armadio', focusedIcon: 'hanger' },
 ];
 const activityIcons: Record<Activity, string> = { walking: 'walk', still: 'seat-outline', sport: 'run', inside: 'home-outline' };
 const comfortIcons: Record<Comfort, string> = { cold: 'snowflake', good: 'emoticon-happy-outline', hot: 'fire' };
@@ -67,7 +67,8 @@ function useForecast(place: Place, enabled: boolean) {
   return { weather: record?.key === key ? record.weather : undefined, loading, failed, reload };
 }
 
-export default function App() {
+function AppContent() {
+  const insets = useSafeAreaInsets();
   const { journal, ready, edit, storageError } = useJournal();
   const { weather, loading, failed, reload } = useForecast(journal.place, ready);
   const { width } = useWindowDimensions();
@@ -92,6 +93,8 @@ export default function App() {
   const [draftRating, setDraftRating] = useState<Rating>();
   const [firstSensation, setFirstSensation] = useState<Comfort>('hot');
   const [lastSensation, setLastSensation] = useState<Comfort>('cold');
+  const [heroHeight, setHeroHeight] = useState(0);
+  const [headerSummary, setHeaderSummary] = useState(false);
   const attempts = useRef(new Map<string, number>());
   const lastReminder = useRef<string | undefined>(undefined);
   const { appearance, chooseAppearance, dark, loaded, reduced } = usePreferences();
@@ -244,8 +247,10 @@ export default function App() {
     </TouchableRipple>)}</View>;
 
   const weatherColumn = <View style={[layout.column, { flex: isWide ? 0.9 : undefined }]}>
-    <WeatherHero place={currentPlace} current={weather?.current} loading={loading} onPlace={() => setDialog('city')}
-      updated={recent ? `Agg. ${time(weather.fetched, currentPlace.timezone)}` : undefined} />
+    <View onLayout={event => setHeroHeight(Math.round(event.nativeEvent.layout.height))}>
+      <WeatherHero place={currentPlace} current={weather?.current} loading={loading} onPlace={() => setDialog('city')}
+        updated={recent ? `Agg. ${time(weather.fetched, currentPlace.timezone)}` : undefined} />
+    </View>
     {failed && <Panel><Text>{weather ? 'Connessione assente o servizio non disponibile. Mostro gli ultimi dati salvati.' : 'Il meteo è temporaneamente irraggiungibile.'}</Text>
       <Button icon="refresh" onPress={() => reload()}>Riprova</Button></Panel>}
     {isWide && <Timeline hours={displayHours} timezone={currentPlace.timezone} />}
@@ -359,20 +364,39 @@ export default function App() {
     </View>
   </Panel>;
 
-  return <SafeAreaProvider><PaperProvider theme={theme} settings={{ icon: props => <MaterialIcon {...props} name={props.name as keyof typeof MaterialIcon.glyphMap} /> }}>
+  const headerTop = insets.top + space.sm;
+  const headerHeight = 68;
+  const contentTop = headerTop + headerHeight + space.md;
+  const showAction = ready && !isWide && tab === 0 && !active && !!advice?.outfit.worn.length;
+  const summary = weather?.current ? weatherLabel(weather.current.code, weather.current.day).label : '';
+  const showSummary = !!weather?.current && (tab !== 0 || headerSummary);
+  return <PaperProvider theme={theme} settings={{ icon: props => <MaterialIcon {...props} name={props.name as keyof typeof MaterialIcon.glyphMap} /> }}>
     <StatusBar style={dark ? 'light' : 'dark'} />
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top', 'left', 'right']}>
-      <View style={{ backgroundColor: colors.surface }}>
-        <View style={[persistedHeader, layout.between, layout.header]}>
-          <View style={layout.row}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['left', 'right']}>
+      <View pointerEvents="box-none" style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10, paddingTop: headerTop, paddingHorizontal: space.xl, alignItems: 'center' }}>
+        <View style={[layout.between, { position: 'relative', width: '100%', maxWidth: 1050, minHeight: headerHeight, borderRadius: radius.full, backgroundColor: colors.surface,
+          borderWidth: 1, borderColor: colors.outlineVariant, paddingLeft: space.md, paddingRight: space.xs,
+          elevation: 4, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 } }]}>
+          <View style={[layout.row, { flexShrink: 1 }]}>
             <Image source={require('../assets/logo.png')} style={layout.brand} accessible={false} />
-            <Text variant="titleLarge" style={layout.brandName}>DRZL</Text>
+            {!showSummary && <Text variant="titleLarge" style={[layout.brandName, { fontFamily: loaded ? 'Righteous' : undefined }]}>DRZL</Text>}
           </View>
+          {showSummary && <View pointerEvents="none" style={{ position: 'absolute', left: 56, right: 56, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
+            <View style={[layout.row, { justifyContent: 'center' }]}>
+              <Text variant="titleLarge" style={[layout.title, { fontFamily: loaded ? 'Righteous' : undefined, fontSize: 28, lineHeight: 32 }]}>{Math.round(weather!.current!.temp)}°</Text>
+              <Text variant="titleMedium" numberOfLines={1} style={[layout.title, { color: colors.onSurfaceVariant, fontFamily: loaded ? 'DMBold' : undefined, fontWeight: loaded ? 'normal' : '700' }]}>{summary}</Text>
+            </View>
+          </View>}
           <IconButton icon="cog-outline" accessibilityLabel="Impostazioni" onPress={() => setDialog('settings')} />
         </View>
       </View>
-      {!ready ? <View style={{ padding: 24 }}>{storageError ? <Text>Impossibile aprire il diario locale. Riavvia l’app per riprovare.</Text> : <ActivityIndicator />}</View>
-        : <ScrollView key={tab} style={{ flex: 1 }} contentContainerStyle={[persistedHeader, layout.content]}
+      {!ready ? <View style={{ padding: 24, paddingTop: contentTop }}>{storageError ? <Text>Impossibile aprire il diario locale. Riavvia l’app per riprovare.</Text> : <ActivityIndicator />}</View>
+        : <ScrollView key={tab} style={{ flex: 1 }} scrollEventThrottle={16}
+          onScroll={event => setHeaderSummary(tab === 0 && heroHeight > 0 && event.nativeEvent.contentOffset.y >= heroHeight - 12)}
+          contentContainerStyle={[persistedHeader, layout.content, {
+            paddingTop: contentTop + (tab === 0 ? 0 : space.xxl),
+            paddingBottom: insets.bottom + space.sm + 64 + space.lg + (showAction ? 64 : 0),
+          }]}
           refreshControl={tab === 0 ? <RefreshControl refreshing={loading} onRefresh={() => reload()} /> : undefined}>
           {storageError && <Text>Il salvataggio non è riuscito. Esporta il diario dalle impostazioni.</Text>}
           <Reveal>
@@ -405,7 +429,7 @@ export default function App() {
             })}
           </>}
           {tab === 2 && <>
-            <View style={layout.between}><Text variant="headlineMedium" style={layout.title}>Guardaroba</Text>
+            <View style={layout.between}><Text variant="headlineMedium" style={layout.title}>Armadio</Text>
               <Button icon="plus" mode="contained-tonal" onPress={() => { setEditing(undefined); setDialog('garment'); }}>Aggiungi</Button></View>
             <View style={layout.wrap}>{(Object.keys(slotNames) as Garment['slot'][]).map(slot =>
               <Chip key={slot} selected={filter === slot} onPress={() => setFilter(slot)}>{slotNames[slot]}</Chip>)}</View>
@@ -421,16 +445,28 @@ export default function App() {
           </>}
           </Reveal>
         </ScrollView>}
-      {ready && !isWide && tab === 0 && !active && !!advice?.outfit.worn.length &&
-        <View style={[layout.nav, { backgroundColor: colors.surface }]}>
+      {ready && <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + space.sm, gap: space.sm }}>
+        {showAction && <View style={{ paddingHorizontal: space.xl }}>
           <Button mode="contained" icon={future ? 'calendar-check-outline' : 'arrow-right'} contentStyle={layout.action}
-            onPress={() => begin(advice.outfit, undefined, showPlan ? planned : undefined)}>{future ? 'Salva piano' : 'Esco così'}</Button>
+            onPress={() => begin(advice!.outfit, undefined, showPlan ? planned : undefined)}>{future ? 'Salva piano' : 'Esco così'}</Button>
         </View>}
-      <BottomNavigation.Bar navigationState={{ index: tab, routes: tabs }} onTabPress={({ route }) => {
-        setMessage('');
-        setTab(tabs.findIndex(item => item.key === route.key));
-      }}
-        style={{ backgroundColor: colors.surface }} activeColor={colors.onPrimaryContainer} activeIndicatorStyle={{ backgroundColor: colors.primaryContainer }} inactiveColor={colors.onSurfaceVariant} />
+        <View style={{ paddingHorizontal: space.xl, alignItems: 'center' }}>
+          <View style={[layout.between, { width: '100%', maxWidth: 420, height: 64, borderRadius: radius.full, backgroundColor: colors.surface,
+            borderWidth: 1, borderColor: colors.outlineVariant, paddingHorizontal: space.sm,
+            elevation: 5, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } }]}>
+            {tabs.map((item, index) => {
+              const focused = tab === index;
+              return <TouchableRipple key={item.key} borderless accessibilityRole="tab" accessibilityLabel={item.title} accessibilityState={{ selected: focused }}
+                onPress={() => { setMessage(''); setTab(index); setHeaderSummary(false); }}
+                style={{ flex: 1, height: 52, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' }}>
+                <View style={{ width: 56, height: 36, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: focused ? colors.primaryContainer : 'transparent' }}>
+                  <Icon source={item.focusedIcon} size={24} color={focused ? colors.onPrimaryContainer : colors.onSurfaceVariant} />
+                </View>
+              </TouchableRipple>;
+            })}
+          </View>
+        </View>
+      </View>}
     </SafeAreaView>
     {dialog === 'city' && <CityForm close={close} choose={choosePlace} />}
     {dialog === 'plan' && <PlanForm original={pastPlan ?? laterPlan ?? plan} close={close} past={!!pastPlan} save={value => {
@@ -566,5 +602,9 @@ export default function App() {
     </Sheet>}
     <Snackbar visible={!!message && !dialog} wrapperStyle={{ bottom: tab === 0 && !active && !isWide ? 156 : 88 }}
       style={{ borderRadius: radius.md }} onDismiss={() => setMessage('')} duration={2000}>{message}</Snackbar>
-  </PaperProvider></SafeAreaProvider>;
+  </PaperProvider>;
+}
+
+export default function App() {
+  return <SafeAreaProvider><AppContent /></SafeAreaProvider>;
 }

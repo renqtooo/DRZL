@@ -13,7 +13,12 @@ export function usePreferences() {
   const scheme = useColorScheme();
   const [appearance, setAppearance] = useState<Appearance>('system');
   const [reduced, setReduced] = useState(true);
-  const [loaded] = useFonts({ DMRegular: DMSans_400Regular, DMSemi: DMSans_600SemiBold, DMBold: DMSans_700Bold });
+  const [loaded] = useFonts({
+    DMRegular: DMSans_400Regular,
+    DMSemi: DMSans_600SemiBold,
+    DMBold: DMSans_700Bold,
+    Righteous: require('../assets/fonts/Righteous/Righteous-Regular.ttf'),
+  });
   useEffect(() => {
     void deviceStore.getItem(key).then(mode => {
       if (mode === 'light' || mode === 'dark') setAppearance(mode);

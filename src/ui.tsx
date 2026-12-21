@@ -1,5 +1,5 @@
-import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
-import { Animated, Modal, Pressable, ScrollView, StyleSheet, View, KeyboardAvoidingView, Platform, useWindowDimensions } from 'react-native';
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { Animated, Keyboard, Modal, Pressable, ScrollView, StyleSheet, View, KeyboardAvoidingView, Platform, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActivityIndicator, Chip as PaperChip, Icon, IconButton, Text, TouchableRipple } from 'react-native-paper';
 import { type Current, type Garment, type Hour, type Place, type Slot, time, weatherLabel, slotNames } from './model';
@@ -52,12 +52,18 @@ export function Sheet({ title, children, close }: { title: string; children: Rea
   const { colors, animation } = useDesign();
   const { height, width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const [keyboard, setKeyboard] = useState(0);
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', event => setKeyboard(event.endCoordinates.height));
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKeyboard(0));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
   const wide = width >= 600;
   return <Modal animationType={animation.scale ? 'fade' : 'none'} transparent visible onRequestClose={close} statusBarTranslucent>
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, alignItems: 'center', justifyContent: wide ? 'center' : 'flex-end' }}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, alignItems: 'center', justifyContent: wide ? 'center' : 'flex-end' }}>
       <Pressable onPress={close} accessibilityLabel="Chiudi pannello" style={[StyleSheet.absoluteFill, { backgroundColor: colors.backdrop }]} />
       <View accessibilityViewIsModal style={{ backgroundColor: colors.surface, borderRadius: wide ? radius.xl : 0, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl,
-        width: '100%', maxWidth: 540, maxHeight: height - insets.top - space.section, padding: space.xl, paddingTop: space.md, paddingBottom: Math.max(insets.bottom, space.xxl) }}>
+        width: '100%', maxWidth: 540, maxHeight: Math.max(200, height - insets.top - space.section - keyboard), padding: space.xl, paddingTop: space.md, paddingBottom: Math.max(insets.bottom, space.xxl) }}>
         <View style={layout.between}><Text accessibilityRole="header" variant="titleLarge" style={layout.title}>{title}</Text>
           <IconButton icon="close" accessibilityLabel="Chiudi" onPress={close} /></View>
         <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{ gap: space.lg, paddingVertical: space.sm }}>{children}</ScrollView>
@@ -99,7 +105,7 @@ export function Look({ items, onPress }: { items: Garment[]; onPress?: () => voi
 export function WeatherHero({ place, current, onPlace, loading, updated }: {
   place: Place; current?: Current; onPlace: () => void; loading: boolean; updated?: string;
 }) {
-  const { scene } = useDesign();
+  const { scene, brandFont } = useDesign();
   const condition = current ? weatherLabel(current.code, current.day) : undefined;
   const ink = { color: scene.ink };
   return <View style={{ borderRadius: radius.xl, minHeight: 180, paddingHorizontal: space.xl, paddingVertical: space.md, overflow: 'hidden', backgroundColor: scene.mist }}>
@@ -113,7 +119,7 @@ export function WeatherHero({ place, current, onPlace, loading, updated }: {
       </View>
     </TouchableRipple>
     <View style={[layout.row, { minHeight: 68 }]}>
-      <Text variant="displayLarge" style={[ink, { letterSpacing: -3 }]}>{current ? `${Math.round(current.temp)}°` : '—'}</Text>
+      <Text variant="displayLarge" style={[ink, { letterSpacing: -1.5, fontFamily: brandFont }]}>{current ? `${Math.round(current.temp)}°` : '—'}</Text>
       {loading && <ActivityIndicator size={16} color={scene.ink} />}
     </View>
     <Text variant="titleMedium" style={ink}>{condition?.label ?? (loading ? 'Aggiornamento…' : 'Meteo assente')}</Text>
