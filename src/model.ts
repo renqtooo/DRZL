@@ -1,31 +1,90 @@
-export type Place = { name: string; detail?: string; latitude: number; longitude: number; timezone: string };
-export type Hour = { day?: boolean; at: number; temp: number; feels: number; chance: number | null; rain: number; wind: number; gust: number; code: number };
-export type Current = { at: number; temp: number; feels: number; code: number; day: boolean };
-export type Weather = { fetched: number; timezone: string; hours: Hour[]; current: Current };
-export type Activity = 'walking' | 'still' | 'sport' | 'inside';
-export const activityNames: Record<Activity, string> = { walking: 'A piedi', still: 'Seduto', sport: 'Sport', inside: 'Al chiuso' };
-export type Comfort = 'cold' | 'good' | 'hot';
-export const comfortNames: Record<Comfort, string> = { cold: 'Freddo', good: 'Bene', hot: 'Caldo' };
-export type Phase = 'start' | 'middle' | 'end' | 'all';
-export type Slot = 'base' | 'mid' | 'shell' | 'legs' | 'feet' | 'extra';
-export const slotNames: Record<Slot, string> = { base: 'Parte superiore', mid: 'Strato intermedio', shell: 'Giacca', legs: 'Pantaloni', feet: 'Scarpe', extra: 'Accessori' };
-export type Garment = { id: string; name: string; slot: Slot; warmth: number; rain?: boolean; wind?: boolean };
-export type Outfit = { worn: Garment[]; packed: Garment[] };
-export type Plan = { place: Place; start: number; end: number; activity: Activity; trip: number; stopAt?: number };
-export type Change = { at: number; item: Garment; wear: boolean };
-export type Rating = { comfort: Comfort; phase: Phase; at?: number; detail?: 'bust' | 'legs' | 'feet' | 'wind' | 'rain' };
-export type Advice = { outfit: Outfit; changes: Change[]; cases: string[]; reason: string };
+export type Place = { name: string; detail?: string; latitude: number; longitude: number; timezone: string }
+export type Hour = {
+  day?: boolean
+  at: number
+  temp: number
+  feels: number
+  chance: number | null
+  rain: number
+  wind: number
+  gust: number
+  code: number
+}
+export type Current = { at: number; temp: number; feels: number; code: number; day: boolean }
+export type Weather = { fetched: number; timezone: string; hours: Hour[]; current: Current }
+export type Activity = 'walking' | 'still' | 'sport' | 'inside'
+export const activityNames: Record<Activity, string> = {
+  walking: 'A piedi',
+  still: 'Seduto',
+  sport: 'Sport',
+  inside: 'Al chiuso'
+}
+export type Comfort = 'cold' | 'good' | 'hot'
+export const comfortNames: Record<Comfort, string> = { cold: 'Freddo', good: 'Bene', hot: 'Caldo' }
+export type Phase = 'start' | 'middle' | 'end' | 'all'
+export type Slot = 'base' | 'mid' | 'shell' | 'legs' | 'feet' | 'extra'
+export const slotNames: Record<Slot, string> = {
+  base: 'Parte superiore',
+  mid: 'Strato intermedio',
+  shell: 'Giacca',
+  legs: 'Pantaloni',
+  feet: 'Scarpe',
+  extra: 'Accessori'
+}
+export type Garment = { id: string; name: string; slot: Slot; warmth: number; rain?: boolean; wind?: boolean }
+export type Outfit = { worn: Garment[]; packed: Garment[] }
+export type Plan = { place: Place; start: number; end: number; activity: Activity; trip: number; stopAt?: number }
+export type Change = { at: number; item: Garment; wear: boolean }
+export type Rating = {
+  comfort: Comfort
+  phase: Phase
+  at?: number
+  detail?: 'bust' | 'legs' | 'feet' | 'wind' | 'rain'
+}
+export type Advice = { outfit: Outfit; changes: Change[]; cases: string[]; reason: string }
 export type Outing = {
-  id: string; plan: Plan; actualEnd?: number; outfit: Outfit; changes: Change[]; ratings: Rating[];
-  forecast: Hour[]; recent?: Hour[]; recentChecked?: boolean; advice?: Advice;
-  status: 'planned' | 'active' | 'done' | 'cancelled'; packedConfirmed?: boolean; weatherCorrection?: 'dry' | 'wet';
-};
-export type Journal = { schema: 1; outings: Outing[]; custom: Garment[]; hidden: string[]; removed?: string[]; homePlan?: { duration: number; activity: Activity }; place: Place; sensitivity: number; reminders: boolean; reminderPromptSeen?: boolean };
+  id: string
+  plan: Plan
+  actualEnd?: number
+  outfit: Outfit
+  changes: Change[]
+  ratings: Rating[]
+  forecast: Hour[]
+  recent?: Hour[]
+  recentChecked?: boolean
+  advice?: Advice
+  status: 'planned' | 'active' | 'done' | 'cancelled'
+  packedConfirmed?: boolean
+  weatherCorrection?: 'dry' | 'wet'
+}
+export type Journal = {
+  schema: 1
+  outings: Outing[]
+  custom: Garment[]
+  hidden: string[]
+  removed?: string[]
+  homePlan?: { duration: number; activity: Activity; trip?: number }
+  place: Place
+  sensitivity: number
+  reminders: boolean
+  reminderPromptSeen?: boolean
+}
 
-export const minute = 60_000;
-export const hour = 60 * minute;
-export const rome: Place = { name: 'Roma', detail: 'Italia', latitude: 41.9, longitude: 12.5, timezone: 'Europe/Rome' };
-export const emptyJournal: Journal = { schema: 1, outings: [], custom: [], hidden: [], removed: [], homePlan: { duration: 120, activity: 'walking' }, place: rome, sensitivity: 0, reminders: false, reminderPromptSeen: false };
+export const minute = 60_000
+export const hour = 60 * minute
+export const rome: Place = { name: 'Roma', detail: 'Italia', latitude: 41.9, longitude: 12.5, timezone: 'Europe/Rome' }
+export const emptyJournal: Journal = {
+  schema: 1,
+  outings: [],
+  custom: [],
+  hidden: [],
+  removed: [],
+  homePlan: { duration: 120, activity: 'walking', trip: 0 },
+  place: rome,
+  sensitivity: 0,
+  reminders: false,
+  reminderPromptSeen: false
+}
 export const catalogue: Garment[] = [
   { id: 'tank', name: 'Canotta', slot: 'base', warmth: 0 },
   { id: 'tee', name: 'Maglietta', slot: 'base', warmth: 1 },
@@ -34,7 +93,6 @@ export const catalogue: Garment[] = [
   { id: 'shirt', name: 'Camicia', slot: 'mid', warmth: 1 },
   { id: 'sweat', name: 'Felpa leggera', slot: 'mid', warmth: 2 },
   { id: 'sweater', name: 'Maglione', slot: 'mid', warmth: 3 },
-  { id: 'wind', name: 'Antivento', slot: 'shell', warmth: 1, wind: true },
   { id: 'shell', name: 'Impermeabile', slot: 'shell', warmth: 1, rain: true, wind: true },
   { id: 'jacket', name: 'Giacca leggera', slot: 'shell', warmth: 3, wind: true },
   { id: 'coat', name: 'Piumino', slot: 'shell', warmth: 5, wind: true },
@@ -47,49 +105,118 @@ export const catalogue: Garment[] = [
   { id: 'boots', name: 'Scarpe impermeabili', slot: 'feet', warmth: 2, rain: true },
   { id: 'umbrella', name: 'Ombrello', slot: 'extra', warmth: 0, rain: true },
   { id: 'scarf', name: 'Sciarpa', slot: 'extra', warmth: 1 },
-  { id: 'gloves', name: 'Guanti', slot: 'extra', warmth: 1 },
-];
+  { id: 'gloves', name: 'Guanti', slot: 'extra', warmth: 1 }
+]
 
 export function time(at: number, zone: string) {
-  return new Intl.DateTimeFormat('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: zone }).format(at);
+  return new Intl.DateTimeFormat('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: zone }).format(at)
 }
 export function date(at: number, zone: string) {
-  return new Intl.DateTimeFormat('it-IT', { weekday: 'short', day: 'numeric', month: 'short', timeZone: zone }).format(at);
+  return new Intl.DateTimeFormat('it-IT', { weekday: 'short', day: 'numeric', month: 'short', timeZone: zone }).format(
+    at
+  )
 }
-export function weatherLabel(code: number, day = true): { label: string; icon: string; kind: 'sun' | 'cloud' | 'rain' | 'snow' | 'night' } {
-  if ([71, 73, 75, 77, 85, 86].includes(code)) return { label: 'Neve', icon: 'weather-snowy', kind: 'snow' };
-  if (code >= 95) return { label: 'Temporale', icon: 'weather-lightning-rainy', kind: 'rain' };
-  if (code >= 51) return { label: code < 60 ? 'Pioviggine' : 'Pioggia', icon: 'weather-rainy', kind: 'rain' };
-  if (code >= 45) return { label: 'Nebbia', icon: 'weather-fog', kind: 'cloud' };
-  if (code >= 3) return { label: 'Coperto', icon: 'weather-cloudy', kind: 'cloud' };
-  if (!day) return { label: code === 0 ? 'Sereno' : 'Poco nuvoloso', icon: code === 0 ? 'weather-night' : 'weather-night-partly-cloudy', kind: 'night' };
-  return code === 0 ? { label: 'Sereno', icon: 'weather-sunny', kind: 'sun' } : { label: 'Poco nuvoloso', icon: 'weather-partly-cloudy', kind: 'cloud' };
+export function weatherLabel(
+  code: number,
+  day = true
+): { label: string; icon: string; kind: 'sun' | 'cloud' | 'rain' | 'snow' | 'night' } {
+  if ([71, 73, 75, 77, 85, 86].includes(code)) return { label: 'Neve', icon: 'weather-snowy', kind: 'snow' }
+  if (code >= 95) return { label: 'Temporale', icon: 'weather-lightning-rainy', kind: 'rain' }
+  if (code >= 51) return { label: code < 60 ? 'Pioviggine' : 'Pioggia', icon: 'weather-rainy', kind: 'rain' }
+  if (code >= 45) return { label: 'Nebbia', icon: 'weather-fog', kind: 'cloud' }
+  if (code >= 3) return { label: 'Coperto', icon: 'weather-cloudy', kind: 'cloud' }
+  if (!day)
+    return {
+      label: code === 0 ? 'Sereno' : 'Poco nuvoloso',
+      icon: code === 0 ? 'weather-night' : 'weather-night-partly-cloudy',
+      kind: 'night'
+    }
+  return code === 0
+    ? { label: 'Sereno', icon: 'weather-sunny', kind: 'sun' }
+    : { label: 'Poco nuvoloso', icon: 'weather-partly-cloudy', kind: 'cloud' }
 }
 
 export function parseJournal(raw: unknown): Journal {
-  const j = raw as Journal;
-  const number = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
-  const place = (p: Place) => p && typeof p.name === 'string' && number(p.latitude) && Math.abs(p.latitude) <= 90 &&
-    number(p.longitude) && Math.abs(p.longitude) <= 180 && typeof p.timezone === 'string' && Boolean(time(0, p.timezone));
-  const garment = (g: Garment) => g && typeof g.name === 'string' && typeof g.id === 'string' && Object.hasOwn(slotNames, g.slot) && number(g.warmth);
-  const outfit = (o: Outfit) => o && Array.isArray(o.worn) && Array.isArray(o.packed) && o.worn.every(garment) && o.packed.every(garment);
-  const sample = (h: Hour) => h && [h.at, h.temp, h.feels, h.rain, h.wind, h.gust, h.code].every(number) && (h.chance === null || number(h.chance));
-  const change = (c: Change) => c && number(c.at) && garment(c.item) && typeof c.wear === 'boolean';
+  const j = raw as Journal
+  const number = (v: unknown) => typeof v === 'number' && Number.isFinite(v)
+  const place = (p: Place) =>
+    p &&
+    typeof p.name === 'string' &&
+    number(p.latitude) &&
+    Math.abs(p.latitude) <= 90 &&
+    number(p.longitude) &&
+    Math.abs(p.longitude) <= 180 &&
+    typeof p.timezone === 'string' &&
+    Boolean(time(0, p.timezone))
+  const garment = (g: Garment) =>
+    g && typeof g.name === 'string' && typeof g.id === 'string' && Object.hasOwn(slotNames, g.slot) && number(g.warmth)
+  const outfit = (o: Outfit) =>
+    o && Array.isArray(o.worn) && Array.isArray(o.packed) && o.worn.every(garment) && o.packed.every(garment)
+  const sample = (h: Hour) =>
+    h &&
+    [h.at, h.temp, h.feels, h.rain, h.wind, h.gust, h.code].every(number) &&
+    (h.chance === null || number(h.chance))
+  const change = (c: Change) => c && number(c.at) && garment(c.item) && typeof c.wear === 'boolean'
 
-  if (j?.schema !== 1 || !place(j.place) || !Array.isArray(j.outings) || !Array.isArray(j.custom) || !j.custom.every(garment)
-    || !Array.isArray(j.hidden) || !j.hidden.every(id => typeof id === 'string')
-    || (j.removed !== undefined && (!Array.isArray(j.removed) || !j.removed.every(id => typeof id === 'string' && catalogue.some(g => g.id === id))))
-    || (j.homePlan !== undefined && (!j.homePlan || !number(j.homePlan.duration) || j.homePlan.duration <= 0 || j.homePlan.duration > 48 * 60 || !Object.hasOwn(activityNames, j.homePlan.activity)))
-    || ![-1, 0, 1].includes(j.sensitivity) || typeof j.reminders !== 'boolean'
-    || (j.reminderPromptSeen !== undefined && typeof j.reminderPromptSeen !== 'boolean')
-    || !j.outings.every(o => o && typeof o.id === 'string' && ['planned', 'active', 'done', 'cancelled'].includes(o.status) && o.plan && place(o.plan.place)
-      && number(o.plan.start) && number(o.plan.end) && o.plan.end > o.plan.start && number(o.plan.trip)
-      && (o.plan.stopAt === undefined || number(o.plan.stopAt)) && (o.actualEnd === undefined || number(o.actualEnd)) && Object.hasOwn(activityNames, o.plan.activity)
-      && outfit(o.outfit) && Array.isArray(o.forecast) && o.forecast.every(sample) && (!o.recent || (Array.isArray(o.recent) && o.recent.every(sample)))
-      && Array.isArray(o.changes) && o.changes.every(change) && Array.isArray(o.ratings)
-      && o.ratings.every(r => r && Object.hasOwn(comfortNames, r.comfort) && ['start', 'middle', 'end', 'all'].includes(r.phase) && (r.at === undefined || number(r.at)))
-      && (!o.advice || (outfit(o.advice.outfit) && Array.isArray(o.advice.changes) && o.advice.changes.every(change) && Array.isArray(o.advice.cases) && typeof o.advice.reason === 'string')))) {
-    throw new Error('Il file non contiene un diario DRZL valido.');
+  if (
+    j?.schema !== 1 ||
+    !place(j.place) ||
+    !Array.isArray(j.outings) ||
+    !Array.isArray(j.custom) ||
+    !j.custom.every(garment) ||
+    !Array.isArray(j.hidden) ||
+    !j.hidden.every((id) => typeof id === 'string') ||
+    (j.removed !== undefined &&
+      (!Array.isArray(j.removed) ||
+        !j.removed.every((id) => typeof id === 'string' && (id === 'wind' || catalogue.some((g) => g.id === id))))) ||
+    (j.homePlan !== undefined &&
+      (!j.homePlan ||
+        !number(j.homePlan.duration) ||
+        j.homePlan.duration <= 0 ||
+        j.homePlan.duration > 48 * 60 ||
+        !Object.hasOwn(activityNames, j.homePlan.activity))) ||
+    (j.homePlan?.trip !== undefined &&
+      (!number(j.homePlan.trip) || j.homePlan.trip < 0 || j.homePlan.trip > (23 * 60 + 55) / 2)) ||
+    ![-1, 0, 1].includes(j.sensitivity) ||
+    typeof j.reminders !== 'boolean' ||
+    (j.reminderPromptSeen !== undefined && typeof j.reminderPromptSeen !== 'boolean') ||
+    !j.outings.every(
+      (o) =>
+        o &&
+        typeof o.id === 'string' &&
+        ['planned', 'active', 'done', 'cancelled'].includes(o.status) &&
+        o.plan &&
+        place(o.plan.place) &&
+        number(o.plan.start) &&
+        number(o.plan.end) &&
+        o.plan.end > o.plan.start &&
+        number(o.plan.trip) &&
+        (o.plan.stopAt === undefined || number(o.plan.stopAt)) &&
+        (o.actualEnd === undefined || number(o.actualEnd)) &&
+        Object.hasOwn(activityNames, o.plan.activity) &&
+        outfit(o.outfit) &&
+        Array.isArray(o.forecast) &&
+        o.forecast.every(sample) &&
+        (!o.recent || (Array.isArray(o.recent) && o.recent.every(sample))) &&
+        Array.isArray(o.changes) &&
+        o.changes.every(change) &&
+        Array.isArray(o.ratings) &&
+        o.ratings.every(
+          (r) =>
+            r &&
+            Object.hasOwn(comfortNames, r.comfort) &&
+            ['start', 'middle', 'end', 'all'].includes(r.phase) &&
+            (r.at === undefined || number(r.at))
+        ) &&
+        (!o.advice ||
+          (outfit(o.advice.outfit) &&
+            Array.isArray(o.advice.changes) &&
+            o.advice.changes.every(change) &&
+            Array.isArray(o.advice.cases) &&
+            typeof o.advice.reason === 'string'))
+    )
+  ) {
+    throw new Error('Il file non contiene un diario DRZL valido.')
   }
-  return j;
+  return j
 }

@@ -4,6 +4,9 @@ type Block = { at: number; end: number; feels: number; wet: boolean; wind: boole
 type Example = { id: string; block: Block; garments: Garment[]; score: number; quality: number };
 
 export function blocksFor(plan: Plan, samples: Hour[]): Block[] {
+  if (plan.activity === 'inside' && plan.trip === 0) {
+    return [{ at: plan.start, end: plan.end, feels: 21, wet: false, wind: false, activity: 'inside' }];
+  }
   const trip = Math.min(plan.trip * minute, (plan.end - plan.start) / 2);
   const ranges = plan.activity === 'inside'
     ? [{ start: plan.start, end: plan.start + trip, activity: 'walking' as const }, { start: plan.end - trip, end: plan.end, activity: 'walking' as const }]

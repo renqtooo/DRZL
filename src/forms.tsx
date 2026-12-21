@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, ScrollView, View, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native';
 import { ActivityIndicator, Button, Divider, Icon, IconButton, List, Switch, Text, TextInput, TouchableRipple } from 'react-native-paper';
 import * as Location from 'expo-location';
 import { searchPlaces } from './weather';
@@ -68,14 +68,46 @@ export function parseLocal(input: string, zone: string) {
   return localDate(at, zone) === input ? at : NaN;
 }
 
+const wheelRowHeight = 44;
+
+function DurationWheelColumn({ label, value, count, step = 1, onChange }: { label: string; value: number; count: number; step?: number; onChange: (value: number) => void }) {
+  const scroll = useRef<ScrollView>(null);
+  const { colors } = useDesign();
+  useEffect(() => { scroll.current?.scrollTo({ y: value * wheelRowHeight, animated: false }); }, [value]);
+  function settle(event: NativeSyntheticEvent<NativeScrollEvent>) {
+    const next = Math.max(0, Math.min(count - 1, Math.round(event.nativeEvent.contentOffset.y / wheelRowHeight)));
+    if (next !== value) onChange(next);
+  }
+  return <View style={{ width: 96, alignItems: 'center', gap: space.xs }}>
+    <Text variant="labelMedium">{label}</Text>
+    <View style={{ height: wheelRowHeight * 3, width: '100%', overflow: 'hidden', borderRadius: radius.md, backgroundColor: colors.surfaceContainer }}>
+      <View pointerEvents="none" style={{ position: 'absolute', top: wheelRowHeight, left: 0, right: 0, height: wheelRowHeight,
+        borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.outline, backgroundColor: colors.primaryContainer }} />
+      <ScrollView ref={scroll} showsVerticalScrollIndicator={false} snapToInterval={wheelRowHeight} decelerationRate="fast"
+        onMomentumScrollEnd={settle} onScrollEndDrag={settle} onContentSizeChange={() => scroll.current?.scrollTo({ y: value * wheelRowHeight, animated: false })}
+        contentContainerStyle={{ paddingVertical: wheelRowHeight }}>
+        {Array.from({ length: count }, (_, n) => <Pressable key={n} onPress={() => {
+          onChange(n); scroll.current?.scrollTo({ y: n * wheelRowHeight, animated: true });
+        }} accessibilityRole="button" accessibilityLabel={`${n * step} ${label}`} accessibilityState={{ selected: n === value }}
+          style={{ height: wheelRowHeight, alignItems: 'center', justifyContent: 'center' }}>
+          <Text variant={n === value ? 'titleMedium' : 'bodyMedium'} style={{ color: n === value ? colors.onPrimaryContainer : colors.onSurfaceVariant }}>
+            {String(n * step).padStart(2, '0')}
+          </Text>
+        </Pressable>)}
+      </ScrollView>
+    </View>
+  </View>;
+}
+
 export function PlanForm({ original, close, save, past, extending }: {
   original: Plan; close: () => void; save: (plan: Plan) => void; past?: boolean; extending?: boolean;
 }) {
+  const { colors } = useDesign();
   const zone = original.place.timezone;
   const [start, setStart] = useState(localDate(original.start, zone));
   const [end, setEnd] = useState(localDate(original.end, zone));
   const [activity, setActivity] = useState(original.activity);
-  const [trip, setTrip] = useState(String(original.trip));
+  const [outdoorMinutes, setOutdoorMinutes] = useState(Math.round(original.trip * 2 / 5) * 5);
   const [stop, setStop] = useState(original.stopAt ? localDate(original.stopAt, zone) : '');
   const [error, setError] = useState('');
   function submit() {
@@ -87,9 +119,9 @@ export function PlanForm({ original, close, save, past, extending }: {
       setError('Controlla gli orari. Il rientro deve seguire la partenza e l’uscita può durare fino a 48 ore.'); return;
     }
     if (past && b > Date.now() + minute) { setError('Per un’uscita già fatta scegli orari passati.'); return; }
-    const transit = Number(trip);
-    if (activity === 'inside' && (!Number.isFinite(transit) || transit < 1 || transit > 240)) { setError('Inserisci da 1 a 240 minuti per tragitto.'); return; }
-    save({ ...original, start: a, end: b, activity, trip: activity === 'inside' ? transit : original.trip, stopAt: activity === 'inside' ? undefined : c });
+    if (activity === 'inside' && (outdoorMinutes < 0 || outdoorMinutes > 23 * 60 + 55)) { setError('Scegli fino a 23 ore e 55 minuti all’aperto in totale.'); return; }
+    if (activity === 'inside' && outdoorMinutes * minute > b - a) { setError('Il tempo all’aperto non può superare la durata dell’uscita.'); return; }
+    save({ ...original, start: a, end: b, activity, trip: activity === 'inside' ? outdoorMinutes / 2 : original.trip, stopAt: activity === 'inside' ? undefined : c });
   }
   function updateTime(part: 'start' | 'end' | 'stop', next: string) {
     setError('');
@@ -115,10 +147,19 @@ export function PlanForm({ original, close, save, past, extending }: {
     <Text variant="bodySmall">Ora di {original.place.name}</Text>
     {extending ? <View style={layout.wrap}>{[30, 60, 120].map(value => <Chip key={value} onPress={() => setEnd(localDate(Math.max(original.end, Date.now()) + value * minute, zone))}>+{value} min</Chip>)}</View>
       : <>
+        <Divider style={{ backgroundColor: colors.outlineVariant }} />
         <Text variant="labelLarge">Cosa farai?</Text>
         <View style={layout.wrap}>{(Object.keys(activityNames) as Activity[]).map(key =>
           <Chip key={key} selected={activity === key} onPress={() => setActivity(key)}>{activityNames[key]}</Chip>)}</View>
-        {activity === 'inside' ? <TextInput mode="outlined" label="Minuti all’aperto per tragitto" value={trip} onChangeText={setTrip} keyboardType="number-pad" />
+        {activity === 'inside' ? <>
+          <Text variant="labelLarge">Tempo totale all’aperto (tragitto)</Text>
+          <View style={[layout.row, { justifyContent: 'center' }]}>
+            <DurationWheelColumn label="Ore" value={Math.floor(outdoorMinutes / 60)} count={24}
+              onChange={hours => setOutdoorMinutes(hours * 60 + outdoorMinutes % 60)} />
+            <DurationWheelColumn label="Minuti" value={(outdoorMinutes % 60) / 5} count={12} step={5}
+              onChange={minutes => setOutdoorMinutes(Math.floor(outdoorMinutes / 60) * 60 + minutes * 5)} />
+          </View>
+        </>
           : <>
             <Text variant="labelLarge">Da quando starai fermo (facoltativo)</Text>
             {stop
