@@ -4,12 +4,18 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag (vMAJOR.MINOR.PATCH)
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: android-release-${{ github.ref }}
+  group: android-release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -18,8 +24,11 @@ jobs:
     timeout-minutes: 45
     outputs:
       apk: ${{ steps.version.outputs.apk }}
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -27,13 +36,15 @@ jobs:
       - name: Validate release version
         id: version
         shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           node <<'NODE'
           const fs = require('node:fs');
           const app = require('./app.json').expo;
           const pkg = require('./package.json');
           const lock = require('./package-lock.json');
-          const tag = process.env.GITHUB_REF_NAME;
+          const tag = process.env.RELEASE_TAG;
           const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(app.version);
           if (!match || tag !== `v${app.version}` || pkg.version !== app.version ||
               lock.version !== app.version || lock.packages[''].version !== app.version) {
@@ -45,7 +56,7 @@ jobs:
               app.android.versionCode !== versionCode || app.name !== 'DRZL') {
             throw new Error('Invalid Android versionCode or application name.');
           }
-          fs.appendFileSync(process.env.GITHUB_OUTPUT, `apk=DRZL-${tag}.apk\n`);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `apk=DRZL-${tag}.apk\ntag=${tag}\n`);
           fs.appendFileSync(process.env.GITHUB_ENV, `DRZL_VERSION=${app.version}\nDRZL_VERSION_CODE=${versionCode}\nDRZL_PACKAGE=${app.android.package}\n`);
           NODE
       - uses: actions/setup-java@v4
@@ -95,6 +106,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           APK: ${{ needs.build.outputs.apk }}
+          RELEASE_TAG: ${{ needs.build.outputs.tag }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "release/$APK" "release/$APK.sha256" \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --title "DRZL $GITHUB_REF_NAME" --generate-notes
+          gh release create "$RELEASE_TAG" "release/$APK" "release/$APK.sha256" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "DRZL $RELEASE_TAG" --generate-notes
