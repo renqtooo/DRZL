@@ -3,7 +3,7 @@ import { type Current, weatherLabel } from './model';
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24, section: 32, touch: 48 };
 export const radius = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, full: 999 };
-export const motion = { enter: 180, distance: 8 };
+export const motion = { enter: 180, expand: 280, distance: 8 };
 export type Appearance = 'system' | 'light' | 'dark';
 export const appearances = { system: 'Sistema', light: 'Chiaro', dark: 'Scuro' };
 const daylight = {

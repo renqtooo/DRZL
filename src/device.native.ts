@@ -1,6 +1,15 @@
 import { Platform } from 'react-native';
 import Store from 'expo-sqlite/kv-store';
-import * as Notifications from 'expo-notifications';
+import { setNotificationHandler } from 'expo-notifications/build/NotificationsHandler';
+import { setNotificationChannelAsync } from 'expo-notifications/build/setNotificationChannelAsync';
+import { requestPermissionsAsync } from 'expo-notifications/build/NotificationPermissions';
+import { setNotificationCategoryAsync } from 'expo-notifications/build/setNotificationCategoryAsync';
+import { scheduleNotificationAsync } from 'expo-notifications/build/scheduleNotificationAsync';
+import { cancelScheduledNotificationAsync } from 'expo-notifications/build/cancelScheduledNotificationAsync';
+import { addNotificationResponseReceivedListener, clearLastNotificationResponse, getLastNotificationResponse } from 'expo-notifications/build/NotificationsEmitter';
+import { AndroidImportance } from 'expo-notifications/build/NotificationChannelManager.types';
+import { IosAuthorizationStatus } from 'expo-notifications/build/NotificationPermissions.types';
+import { SchedulableTriggerInputTypes, type NotificationResponse } from 'expo-notifications/build/Notifications.types';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import * as Picker from 'expo-document-picker';
@@ -9,17 +18,17 @@ export const deviceStore = Store;
 export const remindersSupported = true;
 const category = 'comfort';
 
-Notifications.setNotificationHandler({
+setNotificationHandler({
   handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
 });
 
 export async function allowReminders() {
   if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('outings', { name: 'Uscite', importance: Notifications.AndroidImportance.DEFAULT });
+    await setNotificationChannelAsync('outings', { name: 'Uscite', importance: AndroidImportance.DEFAULT });
   }
-  const permission = await Notifications.requestPermissionsAsync();
-  if (!permission.granted && permission.ios?.status !== Notifications.IosAuthorizationStatus.PROVISIONAL) return false;
-  await Notifications.setNotificationCategoryAsync(category, [
+  const permission = await requestPermissionsAsync();
+  if (!permission.granted && permission.ios?.status !== IosAuthorizationStatus.PROVISIONAL) return false;
+  await setNotificationCategoryAsync(category, [
     { identifier: 'cold', buttonTitle: 'Freddo', options: { opensAppToForeground: true } },
     { identifier: 'good', buttonTitle: 'Bene', options: { opensAppToForeground: true } },
     { identifier: 'hot', buttonTitle: 'Caldo', options: { opensAppToForeground: true } },
@@ -30,24 +39,24 @@ export async function allowReminders() {
 export async function scheduleReminder(id: string, at: number) {
   await cancelReminder(id);
   if (at <= Date.now()) return;
-  await Notifications.scheduleNotificationAsync({
+  await scheduleNotificationAsync({
     identifier: id,
     content: { title: 'Com’è andata l’uscita?', body: 'Come ti sei trovato con questi vestiti?', categoryIdentifier: category, data: { outingId: id } },
-    trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(at), channelId: 'outings' },
+    trigger: { type: SchedulableTriggerInputTypes.DATE, date: new Date(at), channelId: 'outings' },
   });
 }
-export async function cancelReminder(id: string) { await Notifications.cancelScheduledNotificationAsync(id); }
+export async function cancelReminder(id: string) { await cancelScheduledNotificationAsync(id); }
 
 export function listenForRating(callback: (id: string, action: string) => void) {
-  function receive(response: Notifications.NotificationResponse | null) {
+  function receive(response: NotificationResponse | null) {
     const id = response?.notification.request.content.data?.outingId;
     if (response && typeof id === 'string') {
       callback(id, response.actionIdentifier);
-      Notifications.clearLastNotificationResponse();
+      clearLastNotificationResponse();
     }
   }
-  const subscription = Notifications.addNotificationResponseReceivedListener(receive);
-  receive(Notifications.getLastNotificationResponse());
+  const subscription = addNotificationResponseReceivedListener(receive);
+  receive(getLastNotificationResponse());
   return () => subscription.remove();
 }
 

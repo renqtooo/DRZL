@@ -20,12 +20,12 @@ export type Outing = {
   forecast: Hour[]; recent?: Hour[]; recentChecked?: boolean; advice?: Advice;
   status: 'planned' | 'active' | 'done' | 'cancelled'; packedConfirmed?: boolean; weatherCorrection?: 'dry' | 'wet';
 };
-export type Journal = { schema: 1; outings: Outing[]; custom: Garment[]; hidden: string[]; place: Place; sensitivity: number; reminders: boolean };
+export type Journal = { schema: 1; outings: Outing[]; custom: Garment[]; hidden: string[]; removed?: string[]; homePlan?: { duration: number; activity: Activity }; place: Place; sensitivity: number; reminders: boolean; reminderPromptSeen?: boolean };
 
 export const minute = 60_000;
 export const hour = 60 * minute;
 export const rome: Place = { name: 'Roma', detail: 'Italia', latitude: 41.9, longitude: 12.5, timezone: 'Europe/Rome' };
-export const emptyJournal: Journal = { schema: 1, outings: [], custom: [], hidden: [], place: rome, sensitivity: 0, reminders: false };
+export const emptyJournal: Journal = { schema: 1, outings: [], custom: [], hidden: [], removed: [], homePlan: { duration: 120, activity: 'walking' }, place: rome, sensitivity: 0, reminders: false, reminderPromptSeen: false };
 export const catalogue: Garment[] = [
   { id: 'tank', name: 'Canotta', slot: 'base', warmth: 0 },
   { id: 'tee', name: 'Maglietta', slot: 'base', warmth: 1 },
@@ -77,7 +77,11 @@ export function parseJournal(raw: unknown): Journal {
   const change = (c: Change) => c && number(c.at) && garment(c.item) && typeof c.wear === 'boolean';
 
   if (j?.schema !== 1 || !place(j.place) || !Array.isArray(j.outings) || !Array.isArray(j.custom) || !j.custom.every(garment)
-    || !Array.isArray(j.hidden) || !j.hidden.every(id => typeof id === 'string') || ![-1, 0, 1].includes(j.sensitivity) || typeof j.reminders !== 'boolean'
+    || !Array.isArray(j.hidden) || !j.hidden.every(id => typeof id === 'string')
+    || (j.removed !== undefined && (!Array.isArray(j.removed) || !j.removed.every(id => typeof id === 'string' && catalogue.some(g => g.id === id))))
+    || (j.homePlan !== undefined && (!j.homePlan || !number(j.homePlan.duration) || j.homePlan.duration <= 0 || j.homePlan.duration > 48 * 60 || !Object.hasOwn(activityNames, j.homePlan.activity)))
+    || ![-1, 0, 1].includes(j.sensitivity) || typeof j.reminders !== 'boolean'
+    || (j.reminderPromptSeen !== undefined && typeof j.reminderPromptSeen !== 'boolean')
     || !j.outings.every(o => o && typeof o.id === 'string' && ['planned', 'active', 'done', 'cancelled'].includes(o.status) && o.plan && place(o.plan.place)
       && number(o.plan.start) && number(o.plan.end) && o.plan.end > o.plan.start && number(o.plan.trip)
       && (o.plan.stopAt === undefined || number(o.plan.stopAt)) && (o.actualEnd === undefined || number(o.actualEnd)) && Object.hasOwn(activityNames, o.plan.activity)

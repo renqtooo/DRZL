@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { ActivityIndicator, Button, Icon, IconButton, List, Switch, Text, TextInput, TouchableRipple } from 'react-native-paper';
+import { ActivityIndicator, Button, Divider, Icon, IconButton, List, Switch, Text, TextInput, TouchableRipple } from 'react-native-paper';
 import * as Location from 'expo-location';
 import { searchPlaces } from './weather';
 import { Chip, Sheet, icons, layout } from './ui';
@@ -168,7 +168,7 @@ export function OutfitForm({ initial, garments, last, close, save, label }: {
       </Pressable>;
     })}</View>
     <View style={layout.wrap}>{outfit[target].map(g => <Chip key={g.id} onClose={() => toggle(g)}>{g.name}</Chip>)}</View>
-    <Text variant="titleSmall">Categoria</Text>
+    <Divider style={{ backgroundColor: colors.outlineVariant }} />
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.xs }}>
       {slots.map(key => {
         const active = key === slot;
@@ -196,9 +196,10 @@ export function OutfitForm({ initial, garments, last, close, save, label }: {
   </Sheet>;
 }
 
-export function GarmentForm({ item, close, save }: {
-  item?: Garment; close: () => void; save: (fields: Omit<Garment, 'id'>) => void;
+export function GarmentForm({ item, close, save, onDelete }: {
+  item?: Garment; close: () => void; save: (fields: Omit<Garment, 'id'>) => void; onDelete?: () => void;
 }) {
+  const { colors } = useDesign();
   const [name, setName] = useState(item?.name ?? '');
   const [slot, setSlot] = useState(item?.slot ?? 'mid');
   const [warmth, setWarmth] = useState(item?.warmth ?? 2);
@@ -214,6 +215,7 @@ export function GarmentForm({ item, close, save }: {
     <View style={layout.between}><Text>Ripara dalla pioggia</Text><Switch accessibilityLabel="Ripara dalla pioggia" value={rain} onValueChange={setRain} /></View>
     <View style={layout.between}><Text>Ripara dal vento</Text><Switch accessibilityLabel="Ripara dal vento" value={wind} onValueChange={setWind} /></View>
     <Button mode="contained" disabled={!name.trim()} onPress={() => save({ name: name.trim(), slot, warmth, rain, wind })}>Salva capo</Button>
+    {item && onDelete && <Button icon="delete-outline" textColor={colors.error} onPress={onDelete}>Elimina capo</Button>}
   </Sheet>;
 }
 

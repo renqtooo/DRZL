@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { useDesign } from './theme';
 import type { Garment } from './model';
@@ -9,14 +9,15 @@ export function Landscape({ night, storm }: { night: boolean; storm: boolean }) 
   const id = useId().replace(/[^a-z0-9]/gi, '');
   const snow = s.kind === 'snow';
   const wet = s.kind === 'rain';
-  return <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} viewBox="0 0 360 184" preserveAspectRatio="xMaxYMid slice" accessible={false}>
+  return <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+    <Svg width="100%" height="100%" viewBox="0 0 360 184" preserveAspectRatio="xMaxYMid slice" accessible={false}>
     <Defs>
       <LinearGradient id={id + 'sky'} x1="0%" y1="0%" x2="0%" y2="100%">
-        <Stop offset="0" stopColor={s.sky} /><Stop offset="0.74" stopColor={s.horizon} />
+        <Stop offset={0} stopColor={s.sky} /><Stop offset={0.74} stopColor={s.horizon} />
       </LinearGradient>
       <LinearGradient id={id + 'veil'} x1="0%" y1="0%" x2="100%" y2="0%">
-        <Stop offset="0" stopColor={s.mist} stopOpacity=".98" /><Stop offset=".32" stopColor={s.mist} stopOpacity=".89" />
-        <Stop offset=".68" stopColor={s.mist} stopOpacity="0" />
+        <Stop offset={0} stopColor={s.mist} stopOpacity=".98" /><Stop offset={0.32} stopColor={s.mist} stopOpacity=".89" />
+        <Stop offset={0.68} stopColor={s.mist} stopOpacity="0" />
       </LinearGradient>
     </Defs>
     <Rect width="360" height="184" fill={'url(#' + id + 'sky)'} />
@@ -52,7 +53,8 @@ export function Landscape({ night, storm }: { night: boolean; storm: boolean }) 
         <Path key={i} d={`M${x} ${y}l-3 8`} stroke={dark ? s.frost : s.trees} strokeWidth="1.4" strokeLinecap="round" opacity=".55" />;
     })}
     <Rect width="360" height="184" fill={'url(#' + id + 'veil)'} />
-  </Svg>;
+    </Svg>
+  </View>;
 }
 
 // Illustration pigments stay independent of text and control colors.

@@ -1,23 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Image, Linking, RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Animated, AppState, Image, Linking, RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import MaterialIcon from '@expo/vector-icons/MaterialCommunityIcons';
-import { ActivityIndicator, Button, SegmentedButtons, TouchableRipple, Icon, IconButton, List, PaperProvider, Snackbar, Switch, Text } from 'react-native-paper';
+import { ActivityIndicator, Button, Divider, SegmentedButtons, TouchableRipple, Icon, IconButton, List, PaperProvider, Snackbar, Switch, Text } from 'react-native-paper';
 import { randomUUID } from 'expo-crypto';
 import { allowReminders, cancelReminder, deviceStore, exportFile, importFile, listenForRating, remindersSupported, scheduleReminder } from './device';
 import { CityForm, GarmentForm, OutfitForm, PlanForm, localDate, parseLocal, planSummary } from './forms';
 import { Chip, ItemTile, Look, Panel, Reveal, Sheet, Timeline, WeatherHero, layout } from './ui';
 import { ClockField } from './clock';
-import { appearances, radius, space, weatherTheme, type Appearance } from './theme';
+import { appearances, motion, radius, space, weatherTheme, type Appearance } from './theme';
 import { confirmTouch, usePreferences } from './preferences';
 import { useJournal } from './useJournal';
+import { useReleaseUpdate } from './useReleaseUpdate';
 import { getWeather, placeKey, readingForWindow } from './weather';
 import { recommend, wornAt } from './advice';
 import { activityNames, catalogue, comfortNames, hour, minute, parseJournal, slotNames, time, weatherLabel, type Activity, type Comfort, type Garment, type Outfit,
   type Outing, type Phase, type Place, type Plan, type Rating, type Weather } from './model';
 
-type Dialog = 'city' | 'settings' | 'plan' | 'outfit' | 'history' | 'why' | 'return' | 'change' | 'extend' | 'garment' | 'delete' | 'import' | 'mixed' | 'correctPlan' | 'correctOutfit';
+type Dialog = 'city' | 'settings' | 'plan' | 'outfit' | 'history' | 'why' | 'return' | 'change' | 'extend' | 'garment' | 'garmentDelete' | 'delete' | 'import' | 'mixed' | 'correctPlan' | 'correctOutfit' | 'reminderPrompt' | 'update';
 const tabs = [
   { key: 'today', title: 'Oggi', focusedIcon: 'weather-partly-cloudy' },
   { key: 'history', title: 'Storico', focusedIcon: 'history' },
@@ -70,10 +71,17 @@ function useForecast(place: Place, enabled: boolean) {
 function AppContent() {
   const insets = useSafeAreaInsets();
   const { journal, ready, edit, storageError } = useJournal();
+  const { available: releaseUpdate, offer: offerUpdate, markPrompted } = useReleaseUpdate();
   const { weather, loading, failed, reload } = useForecast(journal.place, ready);
   const { width } = useWindowDimensions();
   const [tab, setTab] = useState(0);
   const [dialog, setDialog] = useState<Dialog>();
+  useEffect(() => {
+    if (offerUpdate && releaseUpdate && !dialog) {
+      markPrompted();
+      setDialog('update');
+    }
+  }, [offerUpdate, releaseUpdate, dialog]);
   const [message, setMessage] = useState('');
   const [now, setNow] = useState(Date.now);
   const [startTime, setStart] = useState<number>();
@@ -90,6 +98,9 @@ function AppContent() {
   const [showPlan, setShowPlan] = useState(false);
   const [useSavedLook, setUseSavedLook] = useState(false);
   const [planningOpen, setPlanningOpen] = useState(false);
+  const [planningHeight, setPlanningHeight] = useState(0);
+  const planningProgress = useRef(new Animated.Value(0)).current;
+  const togglePlanning = () => setPlanningOpen(open => !open);
   const [draftRating, setDraftRating] = useState<Rating>();
   const [firstSensation, setFirstSensation] = useState<Comfort>('hot');
   const [lastSensation, setLastSensation] = useState<Comfort>('cold');
@@ -98,6 +109,23 @@ function AppContent() {
   const attempts = useRef(new Map<string, number>());
   const lastReminder = useRef<string | undefined>(undefined);
   const { appearance, chooseAppearance, dark, loaded, reduced } = usePreferences();
+  useEffect(() => {
+    if (!ready) return;
+    setDuration(journal.homePlan?.duration ?? 120);
+    setActivity(journal.homePlan?.activity ?? 'walking');
+  }, [ready, journal.homePlan]);
+  function rememberHomePlan(nextDuration: number, nextActivity: Activity) {
+    setDuration(nextDuration);
+    setActivity(nextActivity);
+    edit(j => ({ ...j, homePlan: { duration: nextDuration, activity: nextActivity } }));
+  }
+  useEffect(() => {
+    const target = planningOpen ? planningHeight : 0;
+    if (reduced) { planningProgress.setValue(target); return; }
+    const animation = Animated.timing(planningProgress, { toValue: target, duration: motion.expand, useNativeDriver: false });
+    animation.start();
+    return () => animation.stop();
+  }, [planningOpen, planningHeight, reduced, planningProgress]);
   const theme = useMemo(() => weatherTheme(weather?.current, dark, loaded, reduced), [weather?.current, dark, loaded, reduced]);
   const { colors } = theme;
   const currentPlace = useMemo(() => ({ ...journal.place, timezone: weather?.timezone ?? journal.place.timezone }), [journal.place, weather]);
@@ -107,7 +135,12 @@ function AppContent() {
   const planned = journal.outings.find(o => o.status === 'planned');
   const selected = journal.outings.find(o => o.id === selectedId);
   const last = journal.outings.find(o => o.status === 'done');
-  const garments = useMemo(() => [...catalogue, ...journal.custom].filter(g => !journal.hidden.includes(g.id)), [journal.custom, journal.hidden]);
+  const garments = useMemo(() => [...catalogue, ...journal.custom].filter(g => !journal.hidden.includes(g.id) && !journal.removed?.includes(g.id)), [journal.custom, journal.hidden, journal.removed]);
+  const lastAvailableOutfit = useMemo(() => {
+    if (!last) return undefined;
+    const available = new Set(garments.map(g => g.id));
+    return { worn: last.outfit.worn.filter(g => available.has(g.id)), packed: last.outfit.packed.filter(g => available.has(g.id)) };
+  }, [last, garments]);
   const plan = useMemo<Plan>(() => ({ place: currentPlace, start, end, activity, trip, stopAt }), [currentPlace, start, end, activity, trip, stopAt]);
   const future = start > now + minute;
   const hours = useMemo(() => weather?.hours ?? [], [weather]);
@@ -181,8 +214,7 @@ function AppContent() {
   function choosePlace(place: Place) { setShowPlan(false); edit(j => ({ ...j, place })); close(); }
   function setPlan(value: Plan) {
     setStart(value.start);
-    setDuration((value.end - value.start) / minute);
-    setActivity(value.activity);
+    rememberHomePlan((value.end - value.start) / minute, value.activity);
     setTrip(value.trip);
     setStopAt(value.stopAt);
     setPlanningOpen(false);
@@ -192,6 +224,9 @@ function AppContent() {
     const at = Date.now();
     const value = backfill ?? { ...plan, start: future ? start : at, end: future ? end : at + duration * minute };
     const isPlanned = !backfill && future;
+    const firstDeparture = !backfill && !isPlanned && !journal.reminderPromptSeen &&
+      !journal.outings.some(o => o.status === 'active' || o.status === 'done');
+    const showReminderPrompt = firstDeparture && remindersSupported && !journal.reminders;
     confirmTouch();
     const saved: Outing = {
       id: fromSaved?.id ?? randomUUID(),
@@ -199,13 +234,14 @@ function AppContent() {
       actualEnd: backfill?.end, outfit, changes: [], ratings: [],
       forecast: readingForWindow(hours, value.start, value.end), advice: backfill ? undefined : advice,
     };
-    edit(j => ({ ...j, outings: [saved, ...j.outings.filter(o => o.id !== fromSaved?.id && !(isPlanned && o.status === 'planned'))] }));
+    edit(j => ({ ...j, reminderPromptSeen: firstDeparture ? true : j.reminderPromptSeen,
+      outings: [saved, ...j.outings.filter(o => o.id !== fromSaved?.id && !(isPlanned && o.status === 'planned'))] }));
     close();
     setNow(at);
     setPlanningOpen(false);
     setShowPlan(false);
     if (backfill) { setSelectedId(saved.id); setDialog('history'); }
-    else { setTab(0); setMessage(isPlanned ? 'Piano salvato' : ''); }
+    else { setTab(0); setMessage(isPlanned ? 'Piano salvato' : ''); if (showReminderPrompt) setDialog('reminderPrompt'); }
   }
 
   function finish(rating?: Rating, paired?: Rating[]) {
@@ -256,9 +292,8 @@ function AppContent() {
     {isWide && <Timeline hours={displayHours} timezone={currentPlace.timezone} />}
   </View>;
 
-  const planPanel = !planningOpen ?
-    <TouchableRipple accessibilityRole="button" accessibilityLabel="Modifica orari e attività" onPress={() => setPlanningOpen(true)}
-      style={{ backgroundColor: colors.surfaceContainer, borderRadius: radius.lg }} borderless>
+  const planPanel = <View style={{ backgroundColor: colors.surfaceContainer, borderRadius: radius.lg, overflow: 'hidden' }}>
+    {!planningOpen ? <TouchableRipple accessibilityRole="button" accessibilityLabel="Modifica orari e attività" accessibilityState={{ expanded: false }} onPress={togglePlanning} borderless>
       <View style={[layout.between, { padding: space.lg }]}>
         <Icon source="clock-outline" size={20} color={colors.primary} />
         <Text variant="labelLarge" style={layout.grow}>{future ? planSummary(plan) : `Ora – ${time(end, currentPlace.timezone)}`}</Text>
@@ -266,11 +301,16 @@ function AppContent() {
         <Text variant="labelLarge">{activityNames[activity]}</Text>
         <Icon source="chevron-down" size={20} color={colors.onSurfaceVariant} />
       </View>
-    </TouchableRipple> : <Panel>
-    <View style={layout.between}><Text variant="titleLarge" style={layout.title}>La tua uscita</Text><View style={layout.row}>
+    </TouchableRipple> : <View style={[layout.between, { paddingHorizontal: space.lg, paddingTop: space.lg }]}><TouchableRipple accessibilityRole="button" accessibilityLabel="Comprimi piano" accessibilityState={{ expanded: true }}
+      onPress={togglePlanning} style={{ flex: 1, minHeight: space.touch, justifyContent: 'center', borderRadius: radius.md }}>
+      <Text variant="titleLarge" style={layout.title}>La tua uscita</Text>
+    </TouchableRipple><View style={layout.row}>
       <IconButton icon="tune-variant" accessibilityLabel="Orari e attività" onPress={() => setDialog('plan')} />
-      <IconButton icon="chevron-up" accessibilityLabel="Comprimi piano" onPress={() => setPlanningOpen(false)} />
-    </View></View>
+      <IconButton icon="chevron-up" accessibilityLabel="Comprimi piano" accessibilityState={{ expanded: true }} onPress={togglePlanning} />
+    </View></View>}
+    <Animated.View style={{ height: planningProgress, overflow: 'hidden' }} pointerEvents={planningOpen ? 'auto' : 'none'} accessibilityElementsHidden={!planningOpen} importantForAccessibility={planningOpen ? 'auto' : 'no-hide-descendants'}>
+    <View onLayout={event => setPlanningHeight(Math.ceil(event.nativeEvent.layout.height))}
+      style={[layout.section, { position: 'absolute', top: 0, left: 0, right: 0, padding: space.lg }]}>
     <View style={layout.between}><Text variant="labelLarge">Partenza</Text><Text variant="labelMedium">{future ? planSummary(plan) : 'Adesso'}</Text></View>
     <View style={layout.wrap}>
       <Chip selected={startTime === undefined} onPress={() => { setNow(Date.now()); setStart(undefined); setStopAt(undefined); }}>Adesso</Chip>
@@ -280,7 +320,7 @@ function AppContent() {
       }}>Più tardi</Chip>
     </View>
     <Text variant="labelLarge">Quanto starai fuori?</Text>
-    <SegmentedButtons value={String(duration)} onValueChange={value => { setDuration(Number(value)); setStopAt(undefined); }}
+    <SegmentedButtons value={String(duration)} onValueChange={value => { rememberHomePlan(Number(value), activity); setStopAt(undefined); }}
       buttons={[30,60,120,240].map(n => ({ value: String(n), label: n === 30 ? '30 min' : n / 60 + ' h' }))} />
     <ClockField variant="action" mode="time" selected={![30,60,120,240].includes(duration)}
       value={localDate(end, currentPlace.timezone)} onChange={next => {
@@ -289,15 +329,17 @@ function AppContent() {
         let target = picked;
         while (target <= start) target += 24 * hour;
         if (target - start > 48 * hour) { setMessage('L’uscita può durare fino a 48 ore.'); return; }
-        setDuration((target - start) / minute); setStopAt(undefined);
+        rememberHomePlan((target - start) / minute, activity); setStopAt(undefined);
       }}
       label={![30,60,120,240].includes(duration) ? `Fino a ${time(end, currentPlace.timezone)}` : 'Scegli orario di rientro'} />
     <Text variant="labelLarge">Cosa farai?</Text>
     <View style={layout.wrap}>{(Object.keys(activityNames) as Activity[]).map(key =>
-      <Chip key={key} icon={activityIcons[key]} selected={activity === key} onPress={() => { setActivity(key); setStopAt(undefined); }}>{activityNames[key]}</Chip>)}</View>
+      <Chip key={key} icon={activityIcons[key]} selected={activity === key} onPress={() => { rememberHomePlan(duration, key); setStopAt(undefined); }}>{activityNames[key]}</Chip>)}</View>
     {activity === 'inside' && <Button compact onPress={() => setDialog('plan')}>{trip} min all’aperto per tragitto</Button>}
     {stopAt !== undefined && activity !== 'inside' && <Text variant="bodySmall">Sosta dalle {time(stopAt, currentPlace.timezone)}</Text>}
-  </Panel>;
+    </View>
+  </Animated.View>
+  </View>;
 
   const suggestionPanel = <Panel>
     <View style={layout.between}>
@@ -321,7 +363,7 @@ function AppContent() {
           <Icon source="chevron-right" size={20} color={colors.tertiary} />
         </View>
       </TouchableRipple>
-      {isWide && <Button mode="contained" icon={future ? 'calendar-check-outline' : 'arrow-right'} contentStyle={layout.action} onPress={() => begin(advice.outfit, undefined, showPlan ? planned : undefined)}>{future ? 'Salva piano' : 'Esco così'}</Button>}
+      {isWide && <Button mode="contained" icon={future ? 'calendar-check-outline' : 'door-open'} contentStyle={layout.action} onPress={() => begin(advice.outfit, undefined, showPlan ? planned : undefined)}>{future ? 'Salva piano' : 'Esco così'}</Button>}
     </> : <>
       <Text variant="bodyMedium">{loading ? 'Sto verificando il meteo per tutta l’uscita.' : 'Consiglio non disponibile per questo intervallo. Puoi registrare comunque i tuoi vestiti.'}</Text>
       <Button mode="contained" icon="plus" onPress={() => setDialog('outfit')}>Scegli i vestiti</Button>
@@ -331,8 +373,6 @@ function AppContent() {
   const activePanel = active && <Panel>
     <View style={layout.between}><Text variant="titleLarge" style={layout.title}>Sei fuori</Text><Icon size={25} color={colors.primary} source="walk" /></View>
     <Text>{active.plan.place.name} · Rientro previsto {time(active.plan.end, active.plan.place.timezone)}</Text>
-    <Look items={wornAt(active.outfit, active.changes, now)} onPress={() => setDialog('change')} />
-    {remainingAdvice?.changes.length ? <Text>{remainingAdvice.reason}</Text> : null}
     {!!active.ratings.length && <Text variant="bodySmall">Ultimo voto · {comfortNames[active.ratings[active.ratings.length - 1]!.comfort]}</Text>}
     {now < active.plan.end && <>
       <Text variant="labelLarge">Come va adesso?</Text>
@@ -344,6 +384,9 @@ function AppContent() {
     <View style={layout.wrap}><Button onPress={() => setDialog('change')}>Cambia strato</Button><Button onPress={() => setDialog('extend')}>Prolunga</Button></View>
     <Button mode="contained" icon="home-outline" contentStyle={layout.action} onPress={() => { setDraftRating(undefined); setDialog('return'); }}>Sono rientrato</Button>
     <Button compact onPress={() => { setSelectedId(active.id); setDialog('delete'); }}>Non sono uscito</Button>
+    <Text variant="labelLarge">Vestiti indossati</Text>
+    <Look items={wornAt(active.outfit, active.changes, now)} onPress={() => setDialog('change')} />
+    {remainingAdvice?.changes.length ? <Text>{remainingAdvice.reason}</Text> : null}
   </Panel>;
 
   const savedPanel = !active && planned && <Panel>
@@ -353,8 +396,8 @@ function AppContent() {
     <View style={layout.wrap}>
       <Button mode="contained-tonal" icon="refresh" onPress={() => {
         edit(j => ({ ...j, place: planned.plan.place }));
-        setStart(undefined); setDuration((planned.plan.end - planned.plan.start) / minute);
-        setTrip(planned.plan.trip); setActivity(planned.plan.activity);
+        setStart(undefined); rememberHomePlan((planned.plan.end - planned.plan.start) / minute, planned.plan.activity);
+        setTrip(planned.plan.trip);
         setStopAt(planned.plan.stopAt ? Date.now() + planned.plan.stopAt - planned.plan.start : undefined);
         setShowPlan(true);
         reload();
@@ -381,13 +424,17 @@ function AppContent() {
             <Image source={require('../assets/logo.png')} style={layout.brand} accessible={false} />
             {!showSummary && <Text variant="titleLarge" style={[layout.brandName, { fontFamily: loaded ? 'Righteous' : undefined }]}>DRZL</Text>}
           </View>
-          {showSummary && <View pointerEvents="none" style={{ position: 'absolute', left: 56, right: 56, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
+          {showSummary && <View pointerEvents="none" style={{ position: 'absolute', left: 56, right: releaseUpdate ? 112 : 56, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
             <View style={[layout.row, { justifyContent: 'center' }]}>
               <Text variant="titleLarge" style={[layout.title, { fontFamily: loaded ? 'Righteous' : undefined, fontSize: 28, lineHeight: 32 }]}>{Math.round(weather!.current!.temp)}°</Text>
               <Text variant="titleMedium" numberOfLines={1} style={[layout.title, { color: colors.onSurfaceVariant, fontFamily: loaded ? 'DMBold' : undefined, fontWeight: loaded ? 'normal' : '700' }]}>{summary}</Text>
             </View>
           </View>}
-          <IconButton icon="cog-outline" accessibilityLabel="Impostazioni" onPress={() => setDialog('settings')} />
+          <View style={layout.row}>
+            {releaseUpdate && <IconButton icon="download-circle-outline" iconColor={colors.primary} accessibilityLabel={`Aggiornamento ${releaseUpdate.version} disponibile`}
+              onPress={() => setDialog('update')} />}
+            <IconButton icon="cog-outline" accessibilityLabel="Impostazioni" onPress={() => setDialog('settings')} />
+          </View>
         </View>
       </View>
       {!ready ? <View style={{ padding: 24, paddingTop: contentTop }}>{storageError ? <Text>Impossibile aprire il diario locale. Riavvia l’app per riprovare.</Text> : <ActivityIndicator />}</View>
@@ -397,7 +444,7 @@ function AppContent() {
             paddingTop: contentTop + (tab === 0 ? 0 : space.xxl),
             paddingBottom: insets.bottom + space.sm + 64 + space.lg + (showAction ? 64 : 0),
           }]}
-          refreshControl={tab === 0 ? <RefreshControl refreshing={loading} onRefresh={() => reload()} /> : undefined}>
+          refreshControl={tab === 0 ? <RefreshControl refreshing={loading} onRefresh={() => reload()} progressViewOffset={contentTop} /> : undefined}>
           {storageError && <Text>Il salvataggio non è riuscito. Esporta il diario dalle impostazioni.</Text>}
           <Reveal>
           {tab === 0 && <>
@@ -433,7 +480,7 @@ function AppContent() {
               <Button icon="plus" mode="contained-tonal" onPress={() => { setEditing(undefined); setDialog('garment'); }}>Aggiungi</Button></View>
             <View style={layout.wrap}>{(Object.keys(slotNames) as Garment['slot'][]).map(slot =>
               <Chip key={slot} selected={filter === slot} onPress={() => setFilter(slot)}>{slotNames[slot]}</Chip>)}</View>
-            <Panel>{[...catalogue, ...journal.custom].filter(g => g.slot === filter).map(item => {
+            <Panel>{[...catalogue, ...journal.custom].filter(g => g.slot === filter && !journal.removed?.includes(g.id)).map(item => {
               const hidden = journal.hidden.includes(item.id);
               return <View style={layout.between} key={item.id}>
                 <ItemTile item={item} onPress={() => { setEditing(item); setDialog('garment'); }} />
@@ -442,12 +489,15 @@ function AppContent() {
                 }))} />
               </View>;
             })}</Panel>
+            {!!journal.removed?.length && <Button icon="restore" onPress={() => {
+              edit(j => ({ ...j, removed: [] })); setMessage('Capi predefiniti ripristinati');
+            }}>Ripristina capi predefiniti eliminati</Button>}
           </>}
           </Reveal>
         </ScrollView>}
       {ready && <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + space.sm, gap: space.sm }}>
         {showAction && <View style={{ paddingHorizontal: space.xl }}>
-          <Button mode="contained" icon={future ? 'calendar-check-outline' : 'arrow-right'} contentStyle={layout.action}
+          <Button mode="contained" icon={future ? 'calendar-check-outline' : 'door-open'} contentStyle={layout.action}
             onPress={() => begin(advice!.outfit, undefined, showPlan ? planned : undefined)}>{future ? 'Salva piano' : 'Esco così'}</Button>
         </View>}
         <View style={{ paddingHorizontal: space.xl, alignItems: 'center' }}>
@@ -483,8 +533,8 @@ function AppContent() {
       patchOuting(selected.id, o => ({ ...o, plan: value, actualEnd: value.end, recentChecked: false, recent: undefined }));
       setDialog('history');
     }} />}
-    {dialog === 'outfit' && <OutfitForm initial={useSavedLook && planned ? planned.outfit : pastPlan ? last?.outfit ?? emptyOutfit : advice?.outfit ?? last?.outfit ?? emptyOutfit}
-      garments={garments} last={last?.outfit} close={close}
+    {dialog === 'outfit' && <OutfitForm initial={useSavedLook && planned ? planned.outfit : pastPlan ? lastAvailableOutfit ?? emptyOutfit : advice?.outfit ?? lastAvailableOutfit ?? emptyOutfit}
+      garments={garments} last={lastAvailableOutfit} close={close}
       label={pastPlan ? 'Registra uscita' : future ? 'Salva piano' : 'Esco'}
       save={outfit => begin(outfit, pastPlan, showPlan && !pastPlan ? planned : undefined)} />}
     {dialog === 'correctOutfit' && selected && <OutfitForm initial={selected.outfit}
@@ -567,12 +617,25 @@ function AppContent() {
         <Chip selected={selected.weatherCorrection === 'wet'} onPress={() => patchOuting(selected.id, o => ({ ...o, weatherCorrection: o.weatherCorrection === 'wet' ? undefined : 'wet' }))}>Ha piovuto</Chip></View>
       <Button textColor={colors.error} onPress={() => setDialog('delete')}>Elimina uscita</Button>
     </Sheet>}
-    {dialog === 'garment' && <GarmentForm item={editing} close={close} save={fields => {
+    {dialog === 'garment' && <GarmentForm item={editing} close={close} onDelete={editing ? () => setDialog('garmentDelete') : undefined} save={fields => {
       const personal = editing && journal.custom.some(item => item.id === editing.id);
       const garment = { ...fields, id: personal && editing ? editing.id : randomUUID() };
       edit(j => ({ ...j, custom: [...j.custom.filter(item => item.id !== garment.id), garment] }));
       setFilter(garment.slot); close(); setMessage('Capo salvato');
     }} />}
+    {dialog === 'garmentDelete' && editing && <Sheet title={`Eliminare ${editing.name}?`} close={close}>
+      <Text>Il capo sparirà dall’armadio e dai consigli futuri. Le uscite già salvate conserveranno il capo e le valutazioni.</Text>
+      <Button mode="outlined" onPress={() => setDialog('garment')}>Annulla</Button>
+      <Button mode="contained" buttonColor={colors.error} onPress={() => {
+        const id = editing.id;
+        edit(j => ({ ...j,
+          custom: j.custom.filter(item => item.id !== id),
+          removed: catalogue.some(item => item.id === id) ? [...new Set([...(j.removed ?? []), id])] : j.removed,
+          hidden: j.hidden.filter(itemId => itemId !== id),
+        }));
+        close(); setEditing(undefined); setMessage('Capo eliminato');
+      }}>Elimina capo</Button>
+    </Sheet>}
     {dialog === 'delete' && selected && <Sheet title={selected.status === 'active' ? 'Annullare l’uscita?' : 'Eliminare questa uscita?'} close={close}>
       <Button mode="outlined" onPress={close}>Annulla</Button>
       <Button mode="contained" buttonColor={colors.error} onPress={() => {
@@ -580,15 +643,35 @@ function AppContent() {
         void cancelReminder(selected.id).catch(() => {}); close();
       }}>Elimina</Button>
     </Sheet>}
+    {dialog === 'reminderPrompt' && <Sheet title="Promemoria al rientro" close={close}>
+      <Text>Vuoi ricevere una notifica quando sarà ora di rientrare? Puoi cambiare idea in qualsiasi momento dalle Impostazioni.</Text>
+      <Button mode="outlined" onPress={close}>Non ora</Button>
+      <Button mode="contained" icon="bell-outline" onPress={() => { close(); void toggleReminders(true); }}>Attiva promemoria</Button>
+    </Sheet>}
+    {dialog === 'update' && releaseUpdate && <Sheet title={`DRZL ${releaseUpdate.version} disponibile`} close={close}>
+      <Text>È disponibile una nuova versione. Scarica l’APK da GitHub e, al termine, apri il file scaricato per installare l’aggiornamento.</Text>
+      <Button mode="outlined" onPress={close}>Più tardi</Button>
+      <Button mode="contained" icon="download" onPress={() => {
+        close();
+        void Linking.openURL(releaseUpdate.apkUrl).catch(() => setMessage('Impossibile aprire il download. Riprova dalle impostazioni.'));
+      }}>Scarica aggiornamento</Button>
+    </Sheet>}
     {dialog === 'settings' && <Sheet title="Impostazioni" close={close}>
       <Button mode="contained-tonal" icon="map-marker-outline" onPress={() => setDialog('city')}>{currentPlace.name}</Button>
+      <Divider style={{ backgroundColor: colors.outlineVariant }} />
       <Text variant="titleMedium">Aspetto</Text>
       <SegmentedButtons value={appearance} onValueChange={mode => chooseAppearance(mode as Appearance)}
         buttons={Object.entries(appearances).map(([value,label]) => ({ value, label }))} />
-      <Text variant="labelLarge">Soffri di più il caldo o il freddo?</Text>
+      <Divider style={{ backgroundColor: colors.outlineVariant }} />
+      <Text variant="labelLarge">Sei più caloroso o freddoloso?</Text>
       <View style={layout.wrap}>{([-1, 0, 1] as const).map(value =>
-        <Chip key={value} selected={journal.sensitivity === value} onPress={() => edit(j => ({ ...j, sensitivity: value }))}>{value === -1 ? 'Caldo' : value === 0 ? 'Nessuno' : 'Freddo'}</Chip>)}</View>
-      {remindersSupported && <View style={layout.between}><Text>Promemoria al rientro</Text><Switch accessibilityLabel="Promemoria al rientro" value={journal.reminders} onValueChange={value => void toggleReminders(value)} /></View>}
+        <Chip key={value} selected={journal.sensitivity === value} onPress={() => edit(j => ({ ...j, sensitivity: value }))}>{value === -1 ? 'Caloroso' : value === 0 ? 'Neutro' : 'Freddoloso'}</Chip>)}</View>
+      <Divider style={{ backgroundColor: colors.outlineVariant }} />
+      {remindersSupported && <View style={layout.between}><View style={[layout.row, layout.grow]}>
+        <Icon source="bell-outline" size={20} color={colors.primary} />
+        <Text>Promemoria al rientro</Text>
+      </View><Switch accessibilityLabel="Promemoria al rientro" value={journal.reminders} onValueChange={value => void toggleReminders(value)} /></View>}
+      {remindersSupported && <Divider style={{ backgroundColor: colors.outlineVariant }} />}
       <Text variant="labelLarge">Diario sul dispositivo</Text>
       <Button icon="export-variant" onPress={() => void exportFile(JSON.stringify(journal, null, 2)).catch(() => setMessage('Esportazione non riuscita.'))}>Esporta diario</Button>
       <Button icon="import" onPress={() => void importFile().then(raw => {

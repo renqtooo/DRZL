@@ -15,6 +15,8 @@ Scansiona il QR con Expo Go compatibile con SDK 56. Puoi avviare anche con `npm 
 
 L’app nativa usa Expo SQLite per il diario e per la cache delle previsioni. L’anteprima nel browser usa la memoria locale del browser. I promemoria al rientro sono notifiche locali su Android e iOS e si attivano dalle impostazioni. Per provare l’installazione autonoma su Android, il profilo EAS `preview` produce un APK direttamente installabile. [Documentazione Expo APK](https://docs.expo.dev/build-reference/apk/)
 
+L’APK Android installato controlla la release GitHub più recente al massimo una volta al giorno, all’avvio. Se è disponibile un APK più recente, mostra un avviso e mantiene l’icona di download accanto alle impostazioni anche dopo “Più tardi”. Il download si apre nel browser; al termine bisogna aprire l’APK scaricato e confermare l’installazione di Android. Il controllo è disattivato in Expo Go e nel browser web.
+
 ## Uso quotidiano
 
 1. Tocca la città nella scheda meteo per sceglierne un’altra. Roma è il valore iniziale.
