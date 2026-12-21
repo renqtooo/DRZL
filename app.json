@@ -24,7 +24,8 @@
       "expo-sqlite",
       "expo-status-bar",
       "expo-sharing",
-      "expo-font"
+      "expo-font",
+      "@react-native-community/datetimepicker"
     ],
     "web": {
       "favicon": "./assets/logo.png",

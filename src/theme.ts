@@ -25,8 +25,9 @@ export function weatherTheme(current: Current | undefined, dark: boolean, loaded
   const kind = current ? weatherLabel(current.code, current.day).kind : 'cloud';
   const swatch = (dark ? twilight : daylight)[kind];
   const primary = swatch[5]!;
-  const surface = dark ? '#121D29' : '#FFFFFF';
-  const surfaceContainer = dark ? '#1D2D3C' : '#F3F7FB';
+  const surface = dark ? '#121D29' : '#F7FAFD';
+  const background = dark ? '#121D29' : '#E8F0F8';
+  const surfaceContainer = dark ? '#1D2D3C' : '#EEF4FA';
   const onSurface = dark ? '#E5F0FB' : '#1E354C';
   const fonts = { ...base.fonts };
   for (const key of Object.keys(fonts) as (keyof typeof fonts)[]) {
@@ -46,12 +47,12 @@ export function weatherTheme(current: Current | undefined, dark: boolean, loaded
       secondaryContainer: dark ? '#29483F' : '#E0F2E9', onSecondaryContainer: dark ? '#C3F7DE' : '#235943',
       tertiary: dark ? '#9CE1D2' : '#1A6A60', tertiaryContainer: dark ? '#203F40' : '#E8F8F3',
       onTertiaryContainer: dark ? '#BCF1E2' : '#255C51', onTertiary: dark ? '#092F28' : '#FFFFFF',
-      background: surface, onBackground: onSurface, surface, surfaceContainer, onSurface,
-      surfaceVariant: dark ? '#263949' : '#EAF1F8', onSurfaceVariant: dark ? '#B7C9DD' : '#546B81',
-      outline: dark ? '#8EA4BA' : '#72879B', outlineVariant: dark ? '#314458' : '#DFE8F1',
+      background, onBackground: onSurface, surface, surfaceContainer, onSurface,
+      surfaceVariant: dark ? '#263949' : '#E3EDF6', onSurfaceVariant: dark ? '#B7C9DD' : '#546B81',
+      outline: dark ? '#8EA4BA' : '#72879B', outlineVariant: dark ? '#314458' : '#D3E0EC',
       error: dark ? '#FFB4AF' : '#AD302C', success: dark ? '#99DEBF' : '#24634D', warning: dark ? '#FFCF91' : '#874E12',
       backdrop: dark ? '#030D1BB0' : '#14293E69',
-      elevation: { level0: 'transparent', level1: surface, level2: surfaceContainer, level3: dark ? '#24384A' : '#EAF1F8', level4: swatch[6]!, level5: swatch[6]! },
+      elevation: { level0: 'transparent', level1: surface, level2: surfaceContainer, level3: dark ? '#24384A' : '#EDF4FA', level4: swatch[6]!, level5: swatch[6]! },
     },
     scene: { sky: swatch[0]!, horizon: swatch[1]!, distant: swatch[2]!, middle: swatch[3]!, foreground: swatch[4]!,
       mist: dark ? '#203448' : '#E6F3FF', ink: dark ? '#FFFFFF' : '#142F4B', cloud: dark ? '#94ABC4' : '#FFFFFF',

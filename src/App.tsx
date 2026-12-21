@@ -6,8 +6,9 @@ import MaterialIcon from '@expo/vector-icons/MaterialCommunityIcons';
 import { ActivityIndicator, BottomNavigation, Button, SegmentedButtons, TouchableRipple, Icon, IconButton, List, PaperProvider, Snackbar, Switch, Text } from 'react-native-paper';
 import { randomUUID } from 'expo-crypto';
 import { allowReminders, cancelReminder, deviceStore, exportFile, importFile, listenForRating, remindersSupported, scheduleReminder } from './device';
-import { CityForm, GarmentForm, OutfitForm, PlanForm, planSummary } from './forms';
+import { CityForm, GarmentForm, OutfitForm, PlanForm, localDate, parseLocal, planSummary } from './forms';
 import { Chip, ItemTile, Look, Panel, Reveal, Sheet, Timeline, WeatherHero, layout } from './ui';
+import { ClockField } from './clock';
 import { appearances, radius, space, weatherTheme, type Appearance } from './theme';
 import { confirmTouch, usePreferences } from './preferences';
 import { useJournal } from './useJournal';
@@ -276,6 +277,16 @@ export default function App() {
     <Text variant="labelLarge">Quanto starai fuori?</Text>
     <SegmentedButtons value={String(duration)} onValueChange={value => { setDuration(Number(value)); setStopAt(undefined); }}
       buttons={[30,60,120,240].map(n => ({ value: String(n), label: n === 30 ? '30 min' : n / 60 + ' h' }))} />
+    <ClockField variant="action" mode="time" selected={![30,60,120,240].includes(duration)}
+      value={localDate(end, currentPlace.timezone)} onChange={next => {
+        const picked = parseLocal(next, currentPlace.timezone);
+        if (!Number.isFinite(picked)) return;
+        let target = picked;
+        while (target <= start) target += 24 * hour;
+        if (target - start > 48 * hour) { setMessage('L’uscita può durare fino a 48 ore.'); return; }
+        setDuration((target - start) / minute); setStopAt(undefined);
+      }}
+      label={![30,60,120,240].includes(duration) ? `Fino a ${time(end, currentPlace.timezone)}` : 'Scegli orario di rientro'} />
     <Text variant="labelLarge">Cosa farai?</Text>
     <View style={layout.wrap}>{(Object.keys(activityNames) as Activity[]).map(key =>
       <Chip key={key} icon={activityIcons[key]} selected={activity === key} onPress={() => { setActivity(key); setStopAt(undefined); }}>{activityNames[key]}</Chip>)}</View>
@@ -373,7 +384,6 @@ export default function App() {
               </View>
             </View>
             {!isWide && <Timeline hours={displayHours} timezone={currentPlace.timezone} />}
-            <Button compact onPress={() => void Linking.openURL('https://open-meteo.com/')}>Dati Open-Meteo · elaborati da DRZL</Button>
           </>}
           {tab === 1 && <>
             <View style={layout.between}><Text variant="headlineMedium" style={layout.title}>Storico</Text>
