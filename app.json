@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "Vestì",
+    "slug": "vesti-meteo",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "android": {
+      "package": "it.vesti.meteo"
+    },
+    "ios": {
+      "bundleIdentifier": "it.vesti.meteo"
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Vestì usa la tua posizione per trovare il meteo della zona."
+        }
+      ],
+      "expo-notifications",
+      "expo-sqlite",
+      "expo-status-bar",
+      "expo-sharing"
+    ],
+    "web": {
+      "bundler": "metro"
+    }
+  }
+}

@@ -1,0 +1,521 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState, Linking, RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
+import MaterialIcon from '@expo/vector-icons/MaterialCommunityIcons';
+import { ActivityIndicator, BottomNavigation, Button, Chip, Icon, IconButton, List, PaperProvider, Snackbar, Switch, Text } from 'react-native-paper';
+import { randomUUID } from 'expo-crypto';
+import { allowReminders, cancelReminder, deviceStore, exportFile, importFile, listenForRating, remindersSupported, scheduleReminder } from './device';
+import { CityForm, GarmentForm, OutfitForm, PlanForm, planSummary } from './forms';
+import { ItemTile, Panel, Sheet, Timeline, WeatherHero, layout, weatherTheme } from './ui';
+import { useJournal } from './useJournal';
+import { getWeather, placeKey, readingForWindow } from './weather';
+import { recommend, wornAt } from './advice';
+import { activityNames, catalogue, comfortNames, hour, minute, parseJournal, slotNames, time, type Activity, type Comfort, type Garment, type Outfit,
+  type Outing, type Phase, type Place, type Plan, type Rating, type Weather } from './model';
+
+type Dialog = 'city' | 'settings' | 'plan' | 'outfit' | 'history' | 'why' | 'return' | 'change' | 'extend' | 'garment' | 'delete' | 'import' | 'mixed' | 'correctPlan' | 'correctOutfit';
+const tabs = [
+  { key: 'today', title: 'Oggi', focusedIcon: 'weather-partly-cloudy' },
+  { key: 'history', title: 'Storico', focusedIcon: 'notebook-outline' },
+  { key: 'closet', title: 'Guardaroba', focusedIcon: 'hanger' },
+];
+const activityIcons: Record<Activity, string> = { walking: 'walk', still: 'seat-outline', sport: 'run', inside: 'home-outline' };
+const comfortIcons: Record<Comfort, string> = { cold: 'snowflake', good: 'emoticon-happy-outline', hot: 'fire' };
+const emptyOutfit: Outfit = { worn: [], packed: [] };
+const cacheDuration = 30 * minute;
+
+function useForecast(place: Place, enabled: boolean) {
+  const key = placeKey(place);
+  const [record, setRecord] = useState<{ key: string; weather: Weather }>();
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const force = useRef(false);
+  const reload = useCallback((ignoreCache = true) => { force.current = ignoreCache; setRefresh(n => n + 1); }, []);
+  useEffect(() => {
+    if (!enabled) return;
+    const controller = new AbortController();
+    const ignoreCache = force.current;
+    force.current = false;
+    const cacheKey = `vesti.weather.${key}`;
+    setLoading(true);
+    setFailed(false);
+    void (async () => {
+      try {
+        const raw = await deviceStore.getItem(cacheKey).catch(() => null);
+        const cached = raw ? JSON.parse(raw) as Weather : undefined;
+        if (controller.signal.aborted) return;
+        if (cached) setRecord({ key, weather: cached });
+        if (!ignoreCache && cached && Date.now() - cached.fetched < cacheDuration) return;
+        const weather = await getWeather(place, 0, controller.signal);
+        if (controller.signal.aborted) return;
+        setRecord({ key, weather });
+        void deviceStore.setItem(cacheKey, JSON.stringify(weather)).catch(() => {});
+      } catch {
+        if (!controller.signal.aborted) setFailed(true);
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    })();
+    return () => controller.abort();
+  // The rounded coordinates are the cache key and all the API uses.
+  }, [key, refresh, enabled]);
+  return { weather: record?.key === key ? record.weather : undefined, loading, failed, reload };
+}
+
+export default function App() {
+  const { journal, ready, edit, storageError } = useJournal();
+  const { weather, loading, failed, reload } = useForecast(journal.place, ready);
+  const { width } = useWindowDimensions();
+  const [tab, setTab] = useState(0);
+  const [dialog, setDialog] = useState<Dialog>();
+  const [message, setMessage] = useState('');
+  const [now, setNow] = useState(Date.now);
+  const [startTime, setStart] = useState<number>();
+  const [duration, setDuration] = useState(120);
+  const [activity, setActivity] = useState<Activity>('walking');
+  const [trip, setTrip] = useState(15);
+  const [stopAt, setStopAt] = useState<number>();
+  const [editing, setEditing] = useState<Garment>();
+  const [selectedId, setSelectedId] = useState<string>();
+  const [filter, setFilter] = useState<Garment['slot']>('base');
+  const [pastPlan, setPastPlan] = useState<Plan>();
+  const [laterPlan, setLaterPlan] = useState<Plan>();
+  const [imported, setImported] = useState<typeof journal>();
+  const [showPlan, setShowPlan] = useState(false);
+  const [planningOpen, setPlanningOpen] = useState(false);
+  const [draftRating, setDraftRating] = useState<Rating>();
+  const [firstSensation, setFirstSensation] = useState<Comfort>('hot');
+  const [lastSensation, setLastSensation] = useState<Comfort>('cold');
+  const attempts = useRef(new Map<string, number>());
+  const lastReminder = useRef<string | undefined>(undefined);
+  const theme = useMemo(() => weatherTheme(weather?.current), [weather?.current]);
+  const { colors } = theme;
+  const currentPlace = useMemo(() => ({ ...journal.place, timezone: weather?.timezone ?? journal.place.timezone }), [journal.place, weather]);
+  const start = startTime ?? now;
+  const end = start + duration * minute;
+  const active = journal.outings.find(o => o.status === 'active');
+  const planned = journal.outings.find(o => o.status === 'planned');
+  const selected = journal.outings.find(o => o.id === selectedId);
+  const last = journal.outings.find(o => o.status === 'done');
+  const garments = useMemo(() => [...catalogue, ...journal.custom].filter(g => !journal.hidden.includes(g.id)), [journal.custom, journal.hidden]);
+  const plan = useMemo<Plan>(() => ({ place: currentPlace, start, end, activity, trip, stopAt }), [currentPlace, start, end, activity, trip, stopAt]);
+  const future = start > now + minute;
+  const hours = useMemo(() => weather?.hours ?? [], [weather]);
+  const advice = useMemo(() => !active ? recommend(plan, readingForWindow(hours, start, end), garments, journal.outings, journal.sensitivity) : undefined,
+    [active, plan, hours, start, end, garments, journal.outings, journal.sensitivity]);
+  const activeWeather = useForecast(active?.plan.place ?? journal.place, ready && !!active && placeKey(active.plan.place) !== placeKey(journal.place));
+  const activeHours = active && placeKey(active.plan.place) === placeKey(journal.place) ? hours : activeWeather.weather?.hours ?? [];
+  const remainingAdvice = useMemo(() => {
+    if (!active || now >= active.plan.end || active.plan.activity === 'inside') return undefined;
+    const worn = wornAt(active.outfit, active.changes, now);
+    const all = [...active.outfit.worn, ...active.outfit.packed, ...active.changes.map(c => c.item)];
+    const available = [...new Map(all.map(g => [g.id, g])).values()];
+    const remaining = { ...active.plan, start: now, activity: active.plan.stopAt && active.plan.stopAt < now ? 'still' as const : active.plan.activity };
+    return recommend(remaining, readingForWindow(activeHours, now, remaining.end), available, journal.outings, journal.sensitivity,
+      { worn, packed: available.filter(g => !worn.some(item => item.id === g.id)) });
+  }, [active, activeHours, now, journal.outings, journal.sensitivity]);
+
+  const patchOuting = useCallback((id: string, fn: (value: Outing) => Outing) => {
+    edit(j => ({ ...j, outings: j.outings.map(o => o.id === id ? fn(o) : o) }));
+  }, [edit]);
+  const close = () => { setDialog(undefined); setDraftRating(undefined); setPastPlan(undefined); setLaterPlan(undefined); };
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), minute);
+    const sub = AppState.addEventListener('change', state => { if (state === 'active') { setNow(Date.now()); reload(false); activeWeather.reload(false); } });
+    return () => { clearInterval(timer); sub.remove(); };
+  }, [reload, activeWeather.reload]);
+
+  useEffect(() => {
+    if (!ready) return;
+    const id = active?.id;
+    const previous = lastReminder.current;
+    lastReminder.current = journal.reminders ? id : undefined;
+    if (previous && (previous !== id || !journal.reminders)) void cancelReminder(previous).catch(() => {});
+    if (journal.reminders && id && active) {
+      void scheduleReminder(id, active.plan.end).catch(() => setMessage('Impossibile programmare il promemoria.'));
+    }
+  }, [ready, active?.id, active?.plan.end, journal.reminders]);
+
+  useEffect(() => {
+    if (!ready) return;
+    return listenForRating((id, action) => {
+      if (active?.id !== id) return;
+      if (action === 'cold' || action === 'good' || action === 'hot') {
+        patchOuting(id, o => ({ ...o, status: 'done', actualEnd: Math.max(o.plan.start + minute, Math.min(Date.now(), o.plan.end)),
+          ratings: [...o.ratings.filter(r => r.at !== undefined), { phase: 'all', comfort: action }] }));
+        setSelectedId(id);
+        setDraftRating({ phase: 'all', comfort: action });
+        setDialog('return');
+        setMessage('Valutazione salvata');
+      } else {
+        setTab(0); setDialog(undefined);
+      }
+    });
+  }, [ready, active?.id, patchOuting]);
+
+  useEffect(() => {
+    if (!ready) return;
+    const candidate = journal.outings.find(o => o.status === 'done' && !o.recentChecked && (attempts.current.get(o.id) ?? 0) <= now - 30 * minute);
+    if (!candidate) return;
+    const finish = candidate.actualEnd ?? candidate.plan.end;
+    if (now < finish + hour) return;
+    const days = Math.ceil((now - candidate.plan.start) / (24 * hour)) + 1;
+    if (days > 7) { patchOuting(candidate.id, o => ({ ...o, recentChecked: true })); return; }
+    attempts.current.set(candidate.id, now);
+    void getWeather(candidate.plan.place, days).then(w =>
+      patchOuting(candidate.id, o => ({ ...o, recent: readingForWindow(w.hours, o.plan.start, o.actualEnd ?? o.plan.end), recentChecked: true })),
+    () => {});
+  }, [journal.outings, ready, now, patchOuting]);
+
+  function choosePlace(place: Place) { edit(j => ({ ...j, place })); close(); }
+  function setPlan(value: Plan) {
+    setStart(value.start);
+    setDuration((value.end - value.start) / minute);
+    setActivity(value.activity);
+    setTrip(value.trip);
+    setStopAt(value.stopAt);
+    close();
+  }
+  function begin(outfit: Outfit, backfill = pastPlan, fromSaved?: Outing) {
+    const at = Date.now();
+    const value = fromSaved
+      ? { ...fromSaved.plan, start: at, end: at + (fromSaved.plan.end - fromSaved.plan.start),
+          stopAt: fromSaved.plan.stopAt ? at + fromSaved.plan.stopAt - fromSaved.plan.start : undefined }
+      : backfill ?? { ...plan, start: future ? start : at, end: future ? end : at + duration * minute };
+    const isPlanned = !backfill && !fromSaved && future;
+    const saved: Outing = {
+      id: fromSaved?.id ?? randomUUID(),
+      plan: value, status: backfill ? 'done' : isPlanned ? 'planned' : 'active',
+      actualEnd: backfill?.end, outfit, changes: [], ratings: [],
+      forecast: readingForWindow(hours, value.start, value.end), advice: backfill ? undefined : advice,
+    };
+    edit(j => ({ ...j, outings: [saved, ...j.outings.filter(o => o.id !== fromSaved?.id && !(isPlanned && o.status === 'planned'))] }));
+    close();
+    setShowPlan(false);
+    if (backfill) { setSelectedId(saved.id); setDialog('history'); }
+    else { setTab(0); setMessage(isPlanned ? 'Piano salvato' : 'Uscita iniziata'); }
+  }
+
+  function finish(rating?: Rating, paired?: Rating[]) {
+    if (!active) return;
+    const left = Date.now();
+    patchOuting(active.id, o => ({ ...o, status: 'done', actualEnd: Math.max(o.plan.start + minute, left),
+      ratings: paired ? [...o.ratings.filter(r => r.at !== undefined), ...paired] : rating ? [...o.ratings.filter(r => r.at !== undefined), rating] : o.ratings }));
+    setSelectedId(active.id);
+    if (rating) { setDraftRating(rating); setDialog('return'); }
+    else { setDraftRating(undefined); setDialog('history'); }
+    setStart(undefined);
+    setMessage(rating || paired ? 'Valutazione salvata' : 'Uscita salvata');
+  }
+  function adjustRating(rating: Rating) {
+    if (!selected) return;
+    patchOuting(selected.id, o => ({ ...o, ratings: [...o.ratings.filter(r => r.at !== undefined), rating] }));
+    setDraftRating(rating);
+  }
+  async function toggleReminders(value: boolean) {
+    try {
+      if (value && !await allowReminders()) { setMessage('Abilita le notifiche nelle impostazioni del telefono.'); return; }
+      edit(j => ({ ...j, reminders: value }));
+    } catch { setMessage('Promemoria non disponibili su questo dispositivo.'); }
+  }
+  function viewOuting(id: string) { setSelectedId(id); setDialog('history'); }
+  const isWide = width >= 820;
+  const displayHours = hours.filter(h => h.at >= Math.floor((active?.plan.start ?? start) / hour) * hour).slice(0, Math.min(24, Math.max(8, Math.ceil(duration / 60) + 1)));
+  const recent = weather && Date.now() - weather.fetched > cacheDuration;
+  const persistedHeader = { maxWidth: 1050, width: '100%' as const, alignSelf: 'center' as const };
+
+  const ratingButtons = (action: (comfort: Comfort) => void) => <View style={layout.wrap}>{(Object.keys(comfortNames) as Comfort[]).map(comfort =>
+    <Button mode={comfort === 'good' ? 'contained' : 'outlined'} key={comfort} icon={comfortIcons[comfort]} onPress={() => action(comfort)}>{comfortNames[comfort]}</Button>)}</View>;
+
+  const weatherColumn = <View style={{ flex: isWide ? 0.9 : undefined, gap: 14, minWidth: 0 }}>
+    <WeatherHero place={currentPlace} current={weather?.current} loading={loading} onPlace={() => setDialog('city')}
+      updated={recent ? `Agg. ${time(weather.fetched, currentPlace.timezone)}` : undefined} />
+    {failed && <Panel><Text>{weather ? 'Connessione assente o servizio non disponibile. Mostro gli ultimi dati salvati.' : 'Il meteo è temporaneamente irraggiungibile.'}</Text>
+      <Button icon="refresh" onPress={() => reload()}>Riprova</Button></Panel>}
+    {isWide && <Timeline hours={displayHours} timezone={currentPlace.timezone} />}
+  </View>;
+
+  const planPanel = !isWide && !planningOpen ? <Panel><View style={layout.between}>
+    <View style={{ flex: 1, gap: 5 }}><Text variant="titleMedium" style={layout.title}>La tua uscita</Text>
+      <Text variant="bodyMedium">{future ? planSummary(plan) : `Adesso–${time(end, currentPlace.timezone)}`} · {activityNames[activity]}</Text></View>
+    <Button mode="contained-tonal" onPress={() => setPlanningOpen(true)}>Modifica</Button>
+  </View></Panel> : <Panel>
+    <View style={layout.between}><Text variant="titleLarge" style={layout.title}>La tua uscita</Text><View style={layout.row}>
+      <IconButton icon="tune-variant" accessibilityLabel="Orari e attività" onPress={() => setDialog('plan')} />
+      {!isWide && <IconButton icon="chevron-up" accessibilityLabel="Comprimi piano" onPress={() => setPlanningOpen(false)} />}
+    </View></View>
+    <View style={layout.between}><Text variant="labelLarge">Partenza</Text><Text variant="labelMedium">{future ? planSummary(plan) : 'Adesso'}</Text></View>
+    <View style={layout.wrap}>
+      <Chip selected={startTime === undefined} onPress={() => { setNow(Date.now()); setStart(undefined); setStopAt(undefined); }}>Adesso</Chip>
+      <Chip selected={future} icon="calendar-clock-outline" onPress={() => {
+        if (!future) setLaterPlan({ ...plan, start: now + hour, end: now + hour + duration * minute, stopAt: undefined });
+        setDialog('plan');
+      }}>Più tardi</Chip>
+    </View>
+    <Text variant="labelLarge">Quanto starai fuori?</Text>
+    <View style={layout.wrap}>{[[30, '30 min'], [60, '1 ora'], [120, '2 ore'], [240, '4 ore']].map(([value, name]) =>
+      <Chip key={value} selected={duration === value} onPress={() => { setDuration(Number(value)); setStopAt(undefined); }}>{name}</Chip>)}</View>
+    <Text variant="labelLarge">Cosa farai?</Text>
+    <View style={layout.wrap}>{(Object.keys(activityNames) as Activity[]).map(key =>
+      <Chip key={key} icon={activityIcons[key]} selected={activity === key} onPress={() => { setActivity(key); setStopAt(undefined); }}>{activityNames[key]}</Chip>)}</View>
+    {activity === 'inside' && <Button compact onPress={() => setDialog('plan')}>{trip} min all’aperto per tragitto</Button>}
+    {stopAt !== undefined && activity !== 'inside' && <Text variant="bodySmall">Sosta dalle {time(stopAt, currentPlace.timezone)}</Text>}
+  </Panel>;
+
+  const suggestionPanel = <Panel>
+    <View style={layout.between}>
+      <Text variant="titleLarge" style={layout.title}>Come vestirti</Text>
+      {advice && <IconButton icon="information-outline" accessibilityLabel="Perché questo consiglio" onPress={() => setDialog('why')} />}
+    </View>
+    {advice?.outfit.worn.length ? <>
+      <Text variant="labelLarge" style={{ color: colors.primary }}>Indossa alla partenza</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 18 }}>{advice.outfit.worn.map(item => <ItemTile key={item.id} item={item} />)}</View>
+      {advice.outfit.packed.length > 0 && <>
+        <Text variant="labelLarge" style={{ color: colors.primary }}>Porta con te</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 18 }}>{advice.outfit.packed.map(item => <ItemTile key={item.id} item={item} />)}</View>
+      </>}
+      <View style={{ borderRadius: 18, backgroundColor: colors.primaryContainer, padding: 12, gap: 4 }}>
+        <Text variant="bodyMedium" style={{ color: colors.onPrimaryContainer }}>{advice.reason}</Text>
+        <Text variant="labelSmall" style={{ color: colors.onPrimaryContainer }}>{advice.cases.length ? `${advice.cases.length} uscite simili nello storico` : 'Consiglio iniziale'}</Text>
+      </View>
+      {isWide && <Button mode="contained" icon={future ? 'calendar-check-outline' : 'arrow-right'} contentStyle={{ height: 50 }} onPress={() => begin(advice.outfit, undefined, showPlan ? planned : undefined)}>{future ? 'Salva piano' : 'Esco così'}</Button>}
+      <Button mode="text" onPress={() => setDialog('outfit')}>Cambio qualcosa</Button>
+    </> : <>
+      <Text variant="bodyMedium">{loading ? 'Sto verificando il meteo per tutta l’uscita.' : 'Consiglio non disponibile per questo intervallo. Puoi registrare comunque i tuoi vestiti.'}</Text>
+      <Button mode="contained" icon="plus" onPress={() => setDialog('outfit')}>Scegli i vestiti</Button>
+    </>}
+  </Panel>;
+
+  const activePanel = active && <Panel>
+    <View style={layout.between}><Text variant="titleLarge" style={layout.title}>Sei fuori</Text><Icon size={25} color={colors.primary} source="walk" /></View>
+    <Text>{active.plan.place.name} · Rientro previsto {time(active.plan.end, active.plan.place.timezone)}</Text>
+    {wornAt(active.outfit, active.changes, now).map(item => <ItemTile key={item.id} item={item} />)}
+    {remainingAdvice?.changes.length ? <Text>{remainingAdvice.reason}</Text> : null}
+    {!!active.ratings.length && <Text variant="bodySmall">Ultimo voto · {comfortNames[active.ratings[active.ratings.length - 1]!.comfort]}</Text>}
+    {now < active.plan.end && <>
+      <Text variant="labelLarge">Come va adesso?</Text>
+      {ratingButtons(comfort => {
+        patchOuting(active.id, o => ({ ...o, ratings: [...o.ratings, { comfort, at: Date.now(), phase: 'all' }] }));
+        setMessage('Sensazione registrata');
+      })}
+    </>}
+    <View style={layout.wrap}><Button onPress={() => setDialog('change')}>Metto o tolgo un capo</Button><Button onPress={() => setDialog('extend')}>Resto fuori di più</Button></View>
+    <Button mode="contained" icon="home-outline" contentStyle={{ height: 50 }} onPress={() => { setDraftRating(undefined); setDialog('return'); }}>Sono rientrato</Button>
+    <Button compact onPress={() => { setSelectedId(active.id); setDialog('delete'); }}>Non sono uscito</Button>
+  </Panel>;
+
+  const savedPanel = !active && planned && <Panel>
+    <Text variant="titleMedium" style={layout.title}>Uscita programmata</Text>
+    <Text>{planned.plan.place.name} · {planSummary(planned.plan)}</Text>
+    <Text>{planned.outfit.worn.map(g => g.name).join(', ')}</Text>
+    <View style={layout.wrap}>
+      <Button mode="contained-tonal" icon="refresh" onPress={() => {
+        edit(j => ({ ...j, place: planned.plan.place }));
+        setStart(undefined); setDuration((planned.plan.end - planned.plan.start) / minute);
+        setTrip(planned.plan.trip); setActivity(planned.plan.activity);
+        setStopAt(planned.plan.stopAt ? Date.now() + planned.plan.stopAt - planned.plan.start : undefined);
+        setShowPlan(true);
+        reload();
+      }}>Aggiorna per uscire ora</Button>
+      {showPlan && <Button onPress={() => { setSelectedId(planned.id); setDialog('outfit'); }}>Usa i vestiti salvati</Button>}
+      <IconButton icon="close" accessibilityLabel="Rimuovi piano" onPress={() => { setSelectedId(planned.id); setDialog('delete'); }} />
+    </View>
+  </Panel>;
+
+  return <SafeAreaProvider><PaperProvider theme={theme} settings={{ icon: props => <MaterialIcon {...props} name={props.name as keyof typeof MaterialIcon.glyphMap} /> }}>
+    <StatusBar style="dark" />
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top', 'left', 'right']}>
+      <View style={{ borderBottomWidth: 1, borderColor: colors.outlineVariant, backgroundColor: colors.surface }}>
+        <View style={[persistedHeader, layout.between, { paddingHorizontal: 18, minHeight: 65 }]}>
+          <View style={layout.row}>
+            <View style={{ backgroundColor: colors.primaryContainer, borderRadius: 15, padding: 9 }}><Icon source="weather-partly-cloudy" size={23} color={colors.onPrimaryContainer} /></View>
+            <Text variant="headlineSmall" style={{ fontWeight: '800', letterSpacing: -1 }}>Vestì</Text>
+          </View>
+          <IconButton icon="cog-outline" accessibilityLabel="Impostazioni" onPress={() => setDialog('settings')} />
+        </View>
+      </View>
+      {!ready ? <View style={{ padding: 24 }}>{storageError ? <Text>Impossibile aprire il diario locale. Riavvia l’app per riprovare.</Text> : <ActivityIndicator />}</View>
+        : <ScrollView key={tab} style={{ flex: 1 }} contentContainerStyle={[persistedHeader, { padding: 16, paddingBottom: 28, gap: 14 }]}
+          refreshControl={tab === 0 ? <RefreshControl refreshing={loading} onRefresh={() => reload()} /> : undefined}>
+          {storageError && <Text>Il salvataggio non è riuscito. Esporta il diario dalle impostazioni.</Text>}
+          {tab === 0 && <>
+            <View style={{ flexDirection: isWide ? 'row' : 'column', gap: 16, alignItems: isWide ? 'flex-start' : 'stretch' }}>
+              {weatherColumn}
+              <View style={{ flex: isWide ? 1 : undefined, gap: 14, minWidth: 0 }}>
+                {activePanel ?? <>{savedPanel}{planPanel}{suggestionPanel}</>}
+              </View>
+            </View>
+            {!isWide && <Timeline hours={displayHours} timezone={currentPlace.timezone} />}
+            <Button compact onPress={() => void Linking.openURL('https://open-meteo.com/')}>Dati Open-Meteo · elaborati da Vestì</Button>
+          </>}
+          {tab === 1 && <>
+            <View style={layout.between}><Text variant="headlineMedium" style={layout.title}>Storico</Text>
+              <Button icon="plus" onPress={() => { setPastPlan({ ...plan, start: now - 2 * hour, end: now - minute, stopAt: undefined }); setDialog('plan'); }}>Aggiungi</Button></View>
+            {!journal.outings.some(o => o.status === 'done') && <Panel><Text variant="titleMedium">Le tue uscite, qui</Text><Text>Quando rientri, dai un voto al completo. Vestì userà le tue esperienze per i prossimi consigli.</Text></Panel>}
+            {journal.outings.filter(o => o.status === 'done').sort((a, b) => b.plan.start - a.plan.start).map(o => {
+              const comfort = o.ratings.at(-1)?.comfort;
+              return <Panel key={o.id}><List.Item title={`${o.plan.place.name} · ${activityNames[o.plan.activity]}`}
+                description={`${planSummary(o.plan)}\n${o.outfit.worn.map(g => g.name).join(', ')}`}
+                descriptionNumberOfLines={3} onPress={() => viewOuting(o.id)}
+                left={props => <List.Icon {...props} icon={comfort ? comfortIcons[comfort] : 'note-outline'} />}
+                right={props => <List.Icon {...props} icon="chevron-right" />} /></Panel>;
+            })}
+          </>}
+          {tab === 2 && <>
+            <View style={layout.between}><Text variant="headlineMedium" style={layout.title}>Guardaroba</Text>
+              <Button icon="plus" mode="contained-tonal" onPress={() => { setEditing(undefined); setDialog('garment'); }}>Aggiungi</Button></View>
+            <View style={layout.wrap}>{(Object.keys(slotNames) as Garment['slot'][]).map(slot =>
+              <Chip key={slot} selected={filter === slot} onPress={() => setFilter(slot)}>{slotNames[slot]}</Chip>)}</View>
+            <Panel>{[...catalogue, ...journal.custom].filter(g => g.slot === filter).map(item => {
+              const hidden = journal.hidden.includes(item.id);
+              return <View style={layout.between} key={item.id}>
+                <ItemTile item={item} onPress={() => { setEditing(item); setDialog('garment'); }} />
+                <Switch value={!hidden} accessibilityLabel={`Disponibilità di ${item.name}`} onValueChange={available => edit(j => ({
+                  ...j, hidden: available ? j.hidden.filter(id => id !== item.id) : [...j.hidden, item.id],
+                }))} />
+              </View>;
+            })}</Panel>
+          </>}
+        </ScrollView>}
+      {ready && !isWide && tab === 0 && !active && !!advice?.outfit.worn.length &&
+        <View style={{ paddingHorizontal: 16, paddingVertical: 8, backgroundColor: colors.surface, borderTopWidth: 1, borderColor: colors.outlineVariant }}>
+          <Button mode="contained" icon={future ? 'calendar-check-outline' : 'arrow-right'} contentStyle={{ height: 48 }}
+            onPress={() => begin(advice.outfit, undefined, showPlan ? planned : undefined)}>{future ? 'Salva piano' : 'Esco così'}</Button>
+        </View>}
+      <BottomNavigation.Bar navigationState={{ index: tab, routes: tabs }} onTabPress={({ route }) => setTab(tabs.findIndex(item => item.key === route.key))}
+        style={{ backgroundColor: colors.surface }} activeColor={colors.onPrimaryContainer} />
+    </SafeAreaView>
+    {dialog === 'city' && <CityForm close={close} choose={choosePlace} />}
+    {dialog === 'plan' && <PlanForm original={pastPlan ?? laterPlan ?? plan} close={close} past={!!pastPlan} save={value => {
+      if (pastPlan) { setPastPlan(value); setDialog('outfit'); } else setPlan(value);
+    }} />}
+    {dialog === 'extend' && active && <PlanForm original={active.plan} close={close} extending save={value => {
+      patchOuting(active.id, o => ({ ...o, plan: value, forecast: readingForWindow([...new Map([
+        ...activeHours, ...o.forecast,
+      ].map(h => [h.at, h])).values()].sort((a, b) => a.at - b.at), value.start, value.end) }));
+      reload(false); activeWeather.reload(false); close();
+    }} />}
+    {dialog === 'correctPlan' && selected && <PlanForm original={{ ...selected.plan, end: selected.actualEnd ?? selected.plan.end }} close={close} past save={value => {
+      attempts.current.delete(selected.id);
+      patchOuting(selected.id, o => ({ ...o, plan: value, actualEnd: value.end, recentChecked: false, recent: undefined }));
+      setDialog('history');
+    }} />}
+    {dialog === 'outfit' && <OutfitForm initial={showPlan && selected?.status === 'planned' ? selected.outfit : pastPlan ? last?.outfit ?? emptyOutfit : advice?.outfit ?? last?.outfit ?? emptyOutfit}
+      garments={garments} last={last?.outfit} close={close}
+      label={pastPlan ? 'Registra uscita' : future ? 'Salva piano' : 'Esco'}
+      save={outfit => { begin(outfit, pastPlan, showPlan && selected?.status === 'planned' ? selected : undefined); setShowPlan(false); }} />}
+    {dialog === 'correctOutfit' && selected && <OutfitForm initial={selected.outfit}
+      garments={garments} close={close} label="Aggiorna vestiti"
+      save={outfit => { patchOuting(selected.id, o => ({ ...o, outfit, packedConfirmed: false })); setDialog('history'); }} />}
+    {dialog === 'why' && advice && <Sheet title="Perché questo consiglio" close={close}>
+      <Text>{advice.reason}</Text>
+      {advice.changes.slice(0, 7).map((change, i) => <Text key={i}>{time(change.at, currentPlace.timezone)} · {change.wear ? 'Metti' : 'Togli'} {change.item.name.toLowerCase()}</Text>)}
+      {advice.cases.length === 0 ? <Text>Per ora uso il meteo e l’attività. Le uscite che valuti guideranno i prossimi consigli.</Text>
+        : advice.cases.map(id => {
+          const o = journal.outings.find(item => item.id === id);
+          return o && <List.Item key={id} title={planSummary(o.plan)} description={`${activityNames[o.plan.activity]} · ${o.ratings.map(r => comfortNames[r.comfort]).join(', ')}`} onPress={() => viewOuting(id)} />;
+        })}
+    </Sheet>}
+    {dialog === 'change' && active && <Sheet title="Cambia uno strato" close={close}>
+      {[...new Map([...active.outfit.worn, ...active.outfit.packed, ...active.changes.map(c => c.item)].map(g => [g.id, g])).values()].map(item => {
+        const worn = wornAt(active.outfit, active.changes, Date.now()).some(g => g.id === item.id);
+        return <Button key={item.id} mode="contained-tonal" icon={worn ? 'minus' : 'plus'} onPress={() => {
+          patchOuting(active.id, o => ({ ...o, changes: [...o.changes, { item, at: Date.now(), wear: !worn }] })); close();
+        }}>{worn ? 'Tolgo' : 'Metto'} {item.name.toLowerCase()}</Button>;
+      })}
+    </Sheet>}
+    {dialog === 'return' && <Sheet title={draftRating ? 'Valutazione salvata' : 'Com’è andata?'} close={close}>
+      {!draftRating ? <>
+        {ratingButtons(comfort => finish({ phase: 'all', comfort }))}
+        <Button onPress={() => { setSelectedId(active?.id); setDialog('mixed'); }}>È cambiato durante l’uscita</Button>
+        <Button onPress={() => finish()}>Valuto più tardi</Button>
+      </> : selected && <>
+        {draftRating.comfort !== 'good' && <>
+          <Text variant="titleSmall">Quando?</Text>
+          <View style={layout.wrap}>{([['start', 'Inizio'], ['middle', 'Metà'], ['end', 'Ritorno'], ['all', 'Sempre']] as [Phase, string][]).map(([phase, label]) =>
+            <Chip key={phase} selected={draftRating.phase === phase} onPress={() => adjustRating({ ...draftRating, phase })}>{label}</Chip>)}</View>
+          <Text variant="titleSmall">Dove o per quale motivo?</Text>
+          <View style={layout.wrap}>{([['bust', 'Busto'], ['legs', 'Gambe'], ['feet', 'Piedi'], ['wind', 'Vento'], ['rain', 'Pioggia']] as const).map(([detail, label]) =>
+            <Chip key={detail} selected={draftRating.detail === detail} onPress={() => adjustRating({ ...draftRating, detail: draftRating.detail === detail ? undefined : detail })}>{label}</Chip>)}</View>
+        </>}
+        {!!selected.outfit.packed.length && !selected.packedConfirmed && <>
+          <Text variant="titleSmall">Hai usato i capi di riserva?</Text>
+          <View style={layout.wrap}><Chip onPress={() => patchOuting(selected.id, o => ({ ...o, packedConfirmed: true }))}>Tutto come registrato</Chip>
+            {selected.outfit.packed.filter(g => !selected.changes.some(c => c.item.id === g.id && c.wear)).map(item =>
+              <Chip key={item.id} onPress={() => patchOuting(selected.id, o => ({ ...o, changes: [...o.changes,
+                { item, wear: true, at: (o.plan.start + (o.actualEnd ?? o.plan.end)) / 2 }],
+              }))}>Ho messo {item.name.toLowerCase()} a metà</Chip>)}</View>
+        </>}
+        <Button mode="contained" onPress={close}>Fatto</Button>
+      </>}
+    </Sheet>}
+    {dialog === 'mixed' && <Sheet title="Quando è cambiato?" close={close}>
+      <Text variant="labelLarge">All’inizio</Text>
+      <View style={layout.wrap}>{(Object.keys(comfortNames) as Comfort[]).map(comfort =>
+        <Chip key={comfort} selected={firstSensation === comfort} onPress={() => setFirstSensation(comfort)}>{comfortNames[comfort]}</Chip>)}</View>
+      <Text variant="labelLarge">Al ritorno</Text>
+      <View style={layout.wrap}>{(Object.keys(comfortNames) as Comfort[]).map(comfort =>
+        <Chip key={comfort} selected={lastSensation === comfort} onPress={() => setLastSensation(comfort)}>{comfortNames[comfort]}</Chip>)}</View>
+      <Button mode="contained" onPress={() => {
+        const paired: Rating[] = [{ phase: 'start', comfort: firstSensation }, { phase: 'end', comfort: lastSensation }];
+        if (selected?.status === 'active') finish(undefined, paired);
+        else if (selected) {
+          patchOuting(selected.id, o => ({ ...o, ratings: [...o.ratings.filter(r => r.at !== undefined), ...paired] }));
+          setDialog('history'); setMessage('Valutazione salvata');
+        }
+      }}>Salva</Button>
+    </Sheet>}
+    {dialog === 'history' && selected && <Sheet title={selected.plan.place.name} close={close}>
+      <Text>{planSummary({ ...selected.plan, end: selected.actualEnd ?? selected.plan.end })} · {activityNames[selected.plan.activity]}</Text>
+      <View style={layout.wrap}><Button compact onPress={() => setDialog('correctPlan')}>Correggi orari</Button>
+        <Button compact onPress={() => setDialog('correctOutfit')}>Correggi vestiti</Button></View>
+      <Text variant="labelLarge">Indossavi alla partenza</Text>
+      {selected.outfit.worn.map(item => <ItemTile key={item.id} item={item} />)}
+      {!!selected.outfit.packed.length && <Text>Con te · {selected.outfit.packed.map(g => g.name).join(', ')}</Text>}
+      {selected.changes.map((c, i) => <View style={layout.between} key={i}><Text>{time(c.at, selected.plan.place.timezone)} · {c.wear ? 'Hai messo' : 'Hai tolto'} {c.item.name.toLowerCase()}</Text>
+        <IconButton icon="undo" accessibilityLabel="Annulla cambio registrato" onPress={() => patchOuting(selected.id, o => ({ ...o, changes: o.changes.filter((_, n) => n !== i), packedConfirmed: false }))} /></View>)}
+      <Text variant="labelLarge">Valutazioni</Text>
+      {selected.ratings.map((r, i) => <View style={layout.between} key={i}><Text>{comfortNames[r.comfort]} · {r.at ? time(r.at, selected.plan.place.timezone) : ({ start: 'Inizio', middle: 'Metà', end: 'Ritorno', all: 'Uscita' }[r.phase])}</Text>
+        <IconButton icon="close" accessibilityLabel="Elimina valutazione" onPress={() => patchOuting(selected.id, o => ({ ...o, ratings: o.ratings.filter((_, n) => n !== i) }))} /></View>)}
+      {ratingButtons(comfort => { adjustRating({ phase: 'all', comfort }); setDialog('return'); })}
+      <Button onPress={() => setDialog('mixed')}>È cambiato durante l’uscita</Button>
+      <View style={layout.wrap}><Chip selected={selected.weatherCorrection === 'dry'} onPress={() => patchOuting(selected.id, o => ({ ...o, weatherCorrection: o.weatherCorrection === 'dry' ? undefined : 'dry' }))}>Non ha piovuto</Chip>
+        <Chip selected={selected.weatherCorrection === 'wet'} onPress={() => patchOuting(selected.id, o => ({ ...o, weatherCorrection: o.weatherCorrection === 'wet' ? undefined : 'wet' }))}>Ha piovuto</Chip></View>
+      <Button textColor={colors.error} onPress={() => setDialog('delete')}>Elimina uscita</Button>
+    </Sheet>}
+    {dialog === 'garment' && <GarmentForm item={editing} close={close} save={fields => {
+      const personal = editing && journal.custom.some(item => item.id === editing.id);
+      const garment = { ...fields, id: personal && editing ? editing.id : randomUUID() };
+      edit(j => ({ ...j, custom: [...j.custom.filter(item => item.id !== garment.id), garment] }));
+      setFilter(garment.slot); close(); setMessage('Capo salvato');
+    }} />}
+    {dialog === 'delete' && selected && <Sheet title={selected.status === 'active' ? 'Annullare l’uscita?' : 'Eliminare questa uscita?'} close={close}>
+      <Button mode="outlined" onPress={close}>Annulla</Button>
+      <Button mode="contained" buttonColor={colors.error} onPress={() => {
+        edit(j => ({ ...j, outings: j.outings.filter(o => o.id !== selected.id) }));
+        void cancelReminder(selected.id).catch(() => {}); close();
+      }}>Elimina</Button>
+    </Sheet>}
+    {dialog === 'settings' && <Sheet title="Impostazioni" close={close}>
+      <Button mode="contained-tonal" icon="map-marker-outline" onPress={() => setDialog('city')}>{currentPlace.name}</Button>
+      <Text variant="labelLarge">Soffri di più il caldo o il freddo?</Text>
+      <View style={layout.wrap}>{([-1, 0, 1] as const).map(value =>
+        <Chip key={value} selected={journal.sensitivity === value} onPress={() => edit(j => ({ ...j, sensitivity: value }))}>{value === -1 ? 'Caldo' : value === 0 ? 'Nessuno' : 'Freddo'}</Chip>)}</View>
+      {remindersSupported && <View style={layout.between}><Text>Promemoria al rientro</Text><Switch accessibilityLabel="Promemoria al rientro" value={journal.reminders} onValueChange={value => void toggleReminders(value)} /></View>}
+      <Text variant="labelLarge">Diario sul dispositivo</Text>
+      <Button icon="export-variant" onPress={() => void exportFile(JSON.stringify(journal, null, 2)).catch(() => setMessage('Esportazione non riuscita.'))}>Esporta diario</Button>
+      <Button icon="import" onPress={() => void importFile().then(raw => {
+        if (raw) { setImported(parseJournal(JSON.parse(raw))); setDialog('import'); }
+      }).catch(() => setMessage('File del diario non valido.'))}>Importa diario</Button>
+    </Sheet>}
+    {dialog === 'import' && imported && <Sheet title="Sostituire il diario?" close={close}>
+      <Text>Il file contiene {imported.outings.length} uscite. Puoi esportare prima una copia del diario attuale dalle impostazioni.</Text>
+      <Button mode="outlined" onPress={() => setDialog('settings')}>Torna alle impostazioni</Button>
+      <Button mode="contained" onPress={() => { edit(() => imported); close(); setMessage('Diario importato'); }}>Sostituisci diario</Button>
+    </Sheet>}
+    <Snackbar visible={!!message} onDismiss={() => setMessage('')} duration={2700}>{message}</Snackbar>
+  </PaperProvider></SafeAreaProvider>;
+}
