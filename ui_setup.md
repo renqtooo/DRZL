@@ -156,6 +156,133 @@ Use Material 3 tonal elevation and subtle shadows where appropriate.
 
 All screens must use centralized tokens instead of arbitrary values.
 
+# PHASE 3.1 — VISUAL PALETTE & BRAND IDENTITY
+## COLOR DIRECTION
+
+The visual identity should be based on a harmonious combination of:
+
+- Muted sage green.
+- Soft dusty blue.
+- Light pastel blue.
+- Fresh mint green.
+- Subtle icy blue.
+- Occasional vibrant blue accents.
+
+Use the following approximate colors as initial inspiration:
+
+- Sage Green: #789A83
+- Dusty Blue: #899BB1
+- Soft Blue: #BBD4FF
+- Mint Green: #BDEFD7
+- Ice Blue: #D8E9FF
+- Bright Blue: #5795F4
+
+These colors are references, not strict limitations.
+
+You may slightly adjust their hue, saturation and lightness to achieve better visual harmony, accessibility and Material Design 3 compliance.
+
+## COLOR APPLICATION
+
+Translate this palette into a complete Material 3 semantic color system.
+
+Suggested direction:
+
+- Primary: sophisticated blue.
+- Secondary: muted sage green.
+- Tertiary: fresh mint green.
+- Primary Container: soft pastel blue.
+- Secondary Container: pale sage green.
+- Tertiary Container: light mint.
+- Background: clean, subtle neutral with a slight cool or warm undertone.
+- Surface: soft neutral white.
+- Surface Variant: very light blue-grey.
+- Outline: muted blue-grey.
+
+Do not use all palette colors equally.
+
+Establish a clear visual hierarchy and use colors intentionally.
+
+## GRADIENTS
+
+The reference image features beautiful soft transitions between blue, mint and green.
+
+Use subtle gradients selectively for:
+
+- Important visual highlights.
+- Hero sections.
+- Selected illustrations.
+- Special interactive elements.
+- Brand-related decorative elements.
+
+Avoid applying gradients everywhere.
+
+Gradients must feel elegant, soft and intentional.
+
+## LIGHT MODE
+
+The light theme should feel:
+
+- Airy.
+- Fresh.
+- Clean.
+- Calm.
+- Sophisticated.
+- Bright without being excessively white.
+
+Use light surfaces, subtle blue-grey undertones and carefully selected pastel accents.
+
+## DARK MODE
+
+Create a complementary dark theme based on the same visual identity.
+
+Do not simply invert the light palette.
+
+Use:
+
+- Deep desaturated blue-grey backgrounds.
+- Dark sage undertones.
+- Muted blue surfaces.
+- Carefully balanced mint accents.
+- Accessible text contrast.
+
+Dark mode must preserve the application's recognizable color identity.
+
+## DESIGN CONSISTENCY
+
+Create centralized color tokens and semantic mappings.
+
+All screens and reusable components must use these tokens.
+
+Avoid introducing unrelated colors without a clear functional reason.
+
+Preserve conventional semantic colors for errors, warnings and success states while harmonizing them with the overall design.
+
+## COLOR PROPORTIONS
+
+As an initial visual guideline, use approximately:
+
+- 70% neutral surfaces and backgrounds.
+- 20% primary palette colors.
+- 10% accent colors and gradients.
+
+These proportions are suggestions, not rigid mathematical constraints.
+
+The interface must remain clean and visually balanced.
+
+## FINAL VISUAL OBJECTIVE
+
+The application should feel like a premium, modern mobile product with a distinctive identity.
+
+Combine Google's Material Design 3 principles with the soft, atmospheric and sophisticated color language of the reference.
+
+The result should be visually cohesive across every screen, component, interaction and theme.
+
+Use the reference as an aesthetic direction, not as a rigid template.
+
+Do not make the entire application green and blue. Use neutral surfaces as the foundation and introduce the palette strategically.
+
+Prioritize elegance, consistency, readability and visual hierarchy.
+
 ---
 
 # PHASE 4 — VISUAL DESIGN QUALITY
