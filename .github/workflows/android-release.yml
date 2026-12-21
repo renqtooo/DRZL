@@ -22,6 +22,11 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/signing/release.keystore
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
     outputs:
       apk: ${{ steps.version.outputs.apk }}
       tag: ${{ steps.version.outputs.tag }}
@@ -59,6 +64,21 @@ jobs:
           fs.appendFileSync(process.env.GITHUB_OUTPUT, `apk=DRZL-${tag}.apk\ntag=${tag}\n`);
           fs.appendFileSync(process.env.GITHUB_ENV, `DRZL_VERSION=${app.version}\nDRZL_VERSION_CODE=${versionCode}\nDRZL_PACKAGE=${app.android.package}\n`);
           NODE
+      - name: Decode release keystore
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing GitHub Actions secret: $name"
+              exit 1
+            fi
+          done
+          mkdir -p "$(dirname "$ANDROID_KEYSTORE_PATH")"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
+          test -s "$ANDROID_KEYSTORE_PATH"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -80,7 +100,12 @@ jobs:
           mkdir -p release
           cp android/app/build/outputs/apk/release/app-release.apk "release/$APK"
           tools=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
-          "$tools" verify --verbose "release/$APK"
+          "$tools" verify --verbose --print-certs "release/$APK"
+          certs=$("$tools" verify --print-certs "release/$APK")
+          if grep -q "CN=Android Debug" <<< "$certs"; then
+            echo "::error::APK is signed with the debug key instead of the release keystore."
+            exit 1
+          fi
           metadata=$("${tools%/*}/aapt" dump badging "release/$APK")
           grep -F "package: name='$DRZL_PACKAGE' versionCode='$DRZL_VERSION_CODE' versionName='$DRZL_VERSION'" <<< "$metadata"
           grep -Fx "application-label:'DRZL'" <<< "$metadata"

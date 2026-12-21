@@ -37,7 +37,23 @@ Open-Meteo è l’unico servizio esterno necessario e fornisce i dati gratuitame
 
 Il tag `vMAJOR.MINOR.PATCH` avvia la compilazione. Aggiorna la versione in `app.json`, `package.json` e `package-lock.json`. Imposta `android.versionCode` a `MAJOR * 1000000 + MINOR * 1000 + PATCH`. Il workflow verifica versione, nome e firma dell’APK prima di pubblicare l’APK e il checksum su GitHub.
 
-L’APK per installazione diretta usa la firma di debug standard del progetto Android generato da Expo. Per distribuire aggiornamenti con una chiave privata, configura la firma prima di una pubblicazione ufficiale.
+La release è firmata con una keystore di produzione. Crea la keystore una sola volta e conservala al sicuro: senza la stessa chiave Android non accetta aggiornamenti sopra l’app installata.
+
+```powershell
+keytool -genkeypair -v -keystore drzl-release.keystore -alias drzl -keyalg RSA -keysize 2048 -validity 10000
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("drzl-release.keystore")) > drzl-release.base64
+```
+
+Aggiungi i GitHub Actions secrets nel repository:
+
+- `ANDROID_KEYSTORE_BASE64`: contenuto del file `drzl-release.base64` (una sola riga)
+- `ANDROID_KEYSTORE_PASSWORD`: password della keystore
+- `ANDROID_KEY_ALIAS`: alias scelto, per esempio `drzl`
+- `ANDROID_KEY_PASSWORD`: password della chiave (di solito uguale alla precedente)
+
+Il plugin [withAndroidReleaseSigning.js](plugins/withAndroidReleaseSigning.js) modifica `android/app/build.gradle` durante `expo prebuild` e usa la keystore per `buildTypes.release`. Il workflow decodifica la keystore in un file temporaneo, controlla che l’APK non sia firmato con la chiave di debug e pubblica APK e checksum.
+
+Nota: l’APK 1.0.0 pubblicato in precedenza era firmato con la chiave di debug. Per passare alla firma di produzione va disinstallato una volta dal telefono e reinstallato.
 
 ```powershell
 npm run typecheck

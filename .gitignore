@@ -6,3 +6,6 @@ ios/
 .env
 .env.local
 *.tsbuildinfo
+*.keystore
+*.jks
+*.base64
