@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { deviceStore } from './device';
 import { emptyJournal, parseJournal, type Journal } from './model';
 
-const storageKey = 'vesti.journal.v1';
+const storageKey = 'drzl.journal.v1';
 
 export function useJournal() {
   const [journal, setJournal] = useState(emptyJournal);
@@ -13,7 +13,7 @@ export function useJournal() {
 
   useEffect(() => {
     let active = true;
-    deviceStore.getItem(storageKey).then(raw => {
+    deviceStore.getItem(storageKey).then(raw => raw ?? deviceStore.getItem('vesti.journal.v1')).then(raw => {
       if (!active) return;
       current.current = raw ? parseJournal(JSON.parse(raw)) : emptyJournal;
       setJournal(current.current);

@@ -1,4 +1,4 @@
-# Vestì
+# DRZL
 
 App meteo personale in italiano, realizzata con Expo, React Native e React Native Paper (Material 3). La città selezionata determina previsioni, fuso orario e palette. Il motore dei consigli usa le ore in cui starai all’aperto, i capi disponibili e le tue valutazioni precedenti.
 
@@ -18,14 +18,26 @@ L’app nativa usa Expo SQLite per il diario e per la cache delle previsioni. L�
 ## Uso quotidiano
 
 1. Tocca la città nella scheda meteo per sceglierne un’altra. Roma è il valore iniziale.
-2. Scegli durata e attività. Tocca l’icona delle regolazioni per inserire orari esatti, tragitti di andata e ritorno o una sosta.
+2. Tocca la riga sotto il meteo per scegliere durata e attività. Usa l’icona delle regolazioni per inserire orari esatti, tragitti di andata e ritorno o una sosta.
 3. Premi **Esco così** per confermare il consiglio, oppure modifica **Indosso** e **Porto**. Durante l’uscita puoi segnare come stai, registrare un cambio di capo o prolungare il rientro.
 4. Premi **Sono rientrato** e scegli **Freddo**, **Bene** o **Caldo**. Se vuoi, indica la fase o conferma cosa hai usato. Da **Storico** puoi completare, correggere ed eliminare valutazioni.
 5. In **Guardaroba** aggiungi capi personali o nascondi quelli che non usi. Esporta una copia del diario da **Impostazioni** prima di cambiare telefono. L’importazione sostituisce il diario locale dopo conferma.
 
+## Aspetto
+
+In **Impostazioni → Aspetto** scegli **Sistema**, **Chiaro** o **Scuro**. La preferenza resta sul dispositivo. Il paesaggio e gli accenti dell’interfaccia seguono il meteo attuale della città anche se programmi un’uscita per domani.
+
+Le varianti Material 3, la tipografia DM Sans e le misure comuni sono in [theme.ts](src/theme.ts). I componenti condivisi sono in [ui.tsx](src/ui.tsx) e le illustrazioni in [illustrations.tsx](src/illustrations.tsx). Le regole di progetto per le modifiche alla UI si trovano nella [skill Material](.agents/skills/material-mobile-design/SKILL.md).
+
 Open-Meteo è l’unico servizio esterno necessario e fornisce i dati gratuitamente per uso non commerciale entro i limiti del piano. Le richieste meteo usano coordinate arrotondate. Il diario, il guardaroba e le valutazioni restano sul dispositivo. Senza connessione puoi usare lo storico, registrare nuovi dati e consultare le previsioni precedentemente salvate. [Condizioni di Open-Meteo](https://open-meteo.com/en/terms)
 
 ## Verifiche
+
+### Release Android
+
+Il tag `vMAJOR.MINOR.PATCH` avvia la compilazione. Aggiorna la versione in `app.json`, `package.json` e `package-lock.json`. Imposta `android.versionCode` a `MAJOR * 1000000 + MINOR * 1000 + PATCH`. Il workflow verifica versione, nome e firma dell’APK prima di pubblicare l’APK e il checksum su GitHub.
+
+L’APK per installazione diretta usa la firma di debug standard del progetto Android generato da Expo. Per distribuire aggiornamenti con una chiave privata, configura la firma prima di una pubblicazione ufficiale.
 
 ```powershell
 npm run typecheck

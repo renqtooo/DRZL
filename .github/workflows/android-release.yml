@@ -1,0 +1,100 @@
+name: Release Android
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      apk: ${{ steps.version.outputs.apk }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Validate release version
+        id: version
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const app = require('./app.json').expo;
+          const pkg = require('./package.json');
+          const lock = require('./package-lock.json');
+          const tag = process.env.GITHUB_REF_NAME;
+          const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(app.version);
+          if (!match || tag !== `v${app.version}` || pkg.version !== app.version ||
+              lock.version !== app.version || lock.packages[''].version !== app.version) {
+            throw new Error('Tag, Expo, package.json and package-lock.json must use the same release version.');
+          }
+          const [major, minor, patch] = match.slice(1).map(Number);
+          const versionCode = major * 1_000_000 + minor * 1_000 + patch;
+          if (minor >= 1000 || patch >= 1000 || versionCode < 1 || versionCode > 2_100_000_000 ||
+              app.android.versionCode !== versionCode || app.name !== 'DRZL') {
+            throw new Error('Invalid Android versionCode or application name.');
+          }
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `apk=DRZL-${tag}.apk\n`);
+          fs.appendFileSync(process.env.GITHUB_ENV, `DRZL_VERSION=${app.version}\nDRZL_VERSION_CODE=${versionCode}\nDRZL_PACKAGE=${app.android.package}\n`);
+          NODE
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install dependencies and generate Android project
+        run: |
+          npm ci
+          npm run typecheck
+          npx expo prebuild --platform android --no-install
+      - name: Build release APK
+        working-directory: android
+        run: bash ./gradlew :app:assembleRelease --no-daemon
+      - name: Verify APK and create checksum
+        env:
+          APK: ${{ steps.version.outputs.apk }}
+        shell: bash
+        run: |
+          mkdir -p release
+          cp android/app/build/outputs/apk/release/app-release.apk "release/$APK"
+          tools=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          "$tools" verify --verbose "release/$APK"
+          metadata=$("${tools%/*}/aapt" dump badging "release/$APK")
+          grep -F "package: name='$DRZL_PACKAGE' versionCode='$DRZL_VERSION_CODE' versionName='$DRZL_VERSION'" <<< "$metadata"
+          grep -Fx "application-label:'DRZL'" <<< "$metadata"
+          cd release
+          sha256sum "$APK" > "$APK.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: drzl-release
+          path: release/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: drzl-release
+          path: release
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK: ${{ needs.build.outputs.apk }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "release/$APK" "release/$APK.sha256" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "DRZL $GITHUB_REF_NAME" --generate-notes

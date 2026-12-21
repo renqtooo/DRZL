@@ -1,5 +1,5 @@
 export type Place = { name: string; detail?: string; latitude: number; longitude: number; timezone: string };
-export type Hour = { at: number; temp: number; feels: number; chance: number | null; rain: number; wind: number; gust: number; code: number };
+export type Hour = { day?: boolean; at: number; temp: number; feels: number; chance: number | null; rain: number; wind: number; gust: number; code: number };
 export type Current = { at: number; temp: number; feels: number; code: number; day: boolean };
 export type Weather = { fetched: number; timezone: string; hours: Hour[]; current: Current };
 export type Activity = 'walking' | 'still' | 'sport' | 'inside';
@@ -85,7 +85,7 @@ export function parseJournal(raw: unknown): Journal {
       && Array.isArray(o.changes) && o.changes.every(change) && Array.isArray(o.ratings)
       && o.ratings.every(r => r && Object.hasOwn(comfortNames, r.comfort) && ['start', 'middle', 'end', 'all'].includes(r.phase) && (r.at === undefined || number(r.at)))
       && (!o.advice || (outfit(o.advice.outfit) && Array.isArray(o.advice.changes) && o.advice.changes.every(change) && Array.isArray(o.advice.cases) && typeof o.advice.reason === 'string')))) {
-    throw new Error('Il file non contiene un diario Vestì valido.');
+    throw new Error('Il file non contiene un diario DRZL valido.');
   }
   return j;
 }

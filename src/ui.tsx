@@ -1,114 +1,145 @@
-import { type ReactNode } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View, KeyboardAvoidingView, Platform, useWindowDimensions } from 'react-native';
-import { Icon, IconButton, MD3LightTheme, Surface, Text, TouchableRipple, useTheme } from 'react-native-paper';
-import { LinearGradient } from 'expo-linear-gradient';
-import { type Current, type Garment, type Hour, type Place, type Slot, time, weatherLabel } from './model';
-
-const palettes = {
-  sun: { primary: '#714421', container: '#FFE0B4', on: '#442408', bg: '#FBF5EC', sheet: '#FFFDF8', line: '#E8DCCB', sky: ['#A85D39', '#744025', '#47233B'] },
-  cloud: { primary: '#344EA4', container: '#DFE7FF', on: '#1C3178', bg: '#F3F5FC', sheet: '#FEFFFF', line: '#E0E5F2', sky: ['#5776C9', '#354F9E', '#2D3174'] },
-  rain: { primary: '#146470', container: '#C9F0F6', on: '#00424B', bg: '#EFF6F7', sheet: '#FCFFFF', line: '#D5E6E8', sky: ['#337D8B', '#205969', '#233855'] },
-  snow: { primary: '#45578B', container: '#DFE7FF', on: '#253661', bg: '#F3F6FB', sheet: '#FCFEFF', line: '#DDE6F4', sky: ['#5277A5', '#415784', '#384865'] },
-  night: { primary: '#5844A2', container: '#EAE1FF', on: '#352477', bg: '#F4F1FB', sheet: '#FEFCFF', line: '#E6DEF4', sky: ['#585091', '#373465', '#28274F'] },
-} as const;
-
-export function palette(current?: Current) {
-  return palettes[current ? weatherLabel(current.code, current.day).kind : 'cloud'];
-}
-export function weatherTheme(current?: Current) {
-  const p = palette(current);
-  return {
-    ...MD3LightTheme,
-    roundness: 6,
-    colors: { ...MD3LightTheme.colors, primary: p.primary, onPrimary: '#FFFFFF', primaryContainer: p.container,
-      onPrimaryContainer: p.on, secondaryContainer: p.container, onSecondaryContainer: p.on, background: p.bg, surface: p.sheet,
-      surfaceVariant: p.container, onSurface: '#191C29', onSurfaceVariant: '#495065', outline: '#68718A', outlineVariant: p.line,
-      elevation: { level0: 'transparent', level1: p.sheet, level2: p.bg, level3: p.container, level4: p.container, level5: p.container },
-    },
-  };
-}
+import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
+import { Animated, Modal, Pressable, ScrollView, StyleSheet, View, KeyboardAvoidingView, Platform, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ActivityIndicator, Chip as PaperChip, Icon, IconButton, Text, TouchableRipple } from 'react-native-paper';
+import { type Current, type Garment, type Hour, type Place, type Slot, time, weatherLabel, slotNames } from './model';
+import { GarmentArt, Landscape } from './illustrations';
+import { motion, radius, space, useDesign } from './theme';
 
 export const icons: Record<Slot, string> = { base: 'tshirt-crew-outline', mid: 'tshirt-crew', shell: 'hanger', legs: 'human-male', feet: 'shoe-sneaker', extra: 'umbrella-outline' };
 export const layout = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  wrap: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  stack: { gap: 14 },
-  title: { fontWeight: '700', letterSpacing: -0.5 },
-  label: { fontWeight: '700' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
+  between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
+  stack: { gap: space.lg },
+  title: { letterSpacing: -0.5, flexShrink: 1 },
+  label: { letterSpacing: 0 },
+  action: { minHeight: space.touch + space.xs },
+  column: { minWidth: 0, gap: space.xl },
+  grow: { flex: 1, minWidth: 0 },
+  section: { gap: space.md },
+  nav: { paddingHorizontal: space.xl, paddingVertical: space.sm },
+  content: { paddingHorizontal: space.xl, paddingTop: space.sm, paddingBottom: space.xxl, gap: space.xl },
+  header: { paddingHorizontal: space.xl, minHeight: 64 },
+  brand: { width: 36, height: 36, borderRadius: radius.md },
+  brandName: { letterSpacing: 0.8 },
+  note: { padding: space.md, borderRadius: radius.lg, flexDirection: 'row', alignItems: 'center', gap: space.md },
 });
 
-export function Panel({ children }: { children: ReactNode }) {
-  const { colors } = useTheme();
-  return <Surface elevation={0} style={{ borderWidth: 1, borderColor: colors.outlineVariant, borderRadius: 28, padding: 18, gap: 13 }}>{children}</Surface>;
+export function Chip(props: ComponentProps<typeof PaperChip>) {
+  const { colors } = useDesign();
+  const selected = !!props.selected;
+  return <PaperChip {...props} mode="flat" showSelectedOverlay={false} selectedColor={selected ? colors.onPrimaryContainer : colors.onSurfaceVariant}
+    accessibilityState={{ selected }} style={{ backgroundColor: selected ? colors.primaryContainer : colors.surfaceContainer, borderRadius: radius.md, minHeight: 44, justifyContent: 'center' }}
+    textStyle={{ color: selected ? colors.onPrimaryContainer : colors.onSurface, marginVertical: space.md }} />;
 }
 
+export function Reveal({ children }: { children: ReactNode }) {
+  const { animation } = useDesign();
+  const progress = useRef(new Animated.Value(animation.scale ? 0 : 1)).current;
+  useEffect(() => {
+    if (!animation.scale) { progress.setValue(1); return; }
+    const effect = Animated.timing(progress, { toValue: 1, duration: motion.enter, useNativeDriver: Platform.OS !== 'web' });
+    effect.start();
+    return () => effect.stop();
+  }, [animation.scale, progress]);
+  return <Animated.View style={{ gap: space.xl, opacity: progress, transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [motion.distance, 0] }) }] }}>{children}</Animated.View>;
+}
+export function Panel({ children }: { children: ReactNode }) {
+  return <View style={layout.section}>{children}</View>;
+}
 export function Sheet({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
-  const { colors } = useTheme();
+  const { colors, animation } = useDesign();
   const { height, width } = useWindowDimensions();
-  return <Modal animationType="fade" transparent visible onRequestClose={close} statusBarTranslucent>
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, alignItems: 'center', justifyContent: width >= 600 ? 'center' : 'flex-end' }}>
-      <Pressable onPress={close} accessibilityLabel="Chiudi pannello" style={[StyleSheet.absoluteFill, { backgroundColor: '#171A346B' }]} />
-      <View accessibilityViewIsModal style={{ backgroundColor: colors.surface, borderRadius: 28, width: '100%', maxWidth: 540, maxHeight: height * 0.88, padding: 20, paddingBottom: 26 }}>
-        <View style={layout.between}><Text variant="headlineSmall" style={layout.title}>{title}</Text>
+  const insets = useSafeAreaInsets();
+  const wide = width >= 600;
+  return <Modal animationType={animation.scale ? 'fade' : 'none'} transparent visible onRequestClose={close} statusBarTranslucent>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, alignItems: 'center', justifyContent: wide ? 'center' : 'flex-end' }}>
+      <Pressable onPress={close} accessibilityLabel="Chiudi pannello" style={[StyleSheet.absoluteFill, { backgroundColor: colors.backdrop }]} />
+      <View accessibilityViewIsModal style={{ backgroundColor: colors.surface, borderRadius: wide ? radius.xl : 0, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl,
+        width: '100%', maxWidth: 540, maxHeight: height - insets.top - space.section, padding: space.xl, paddingTop: space.md, paddingBottom: Math.max(insets.bottom, space.xxl) }}>
+        <View style={layout.between}><Text accessibilityRole="header" variant="titleLarge" style={layout.title}>{title}</Text>
           <IconButton icon="close" accessibilityLabel="Chiudi" onPress={close} /></View>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 14, paddingBottom: 6 }}>{children}</ScrollView>
+        <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{ gap: space.lg, paddingVertical: space.sm }}>{children}</ScrollView>
       </View>
     </KeyboardAvoidingView>
   </Modal>;
 }
-
 export function ItemTile({ item, onPress }: { item: Garment; onPress?: () => void }) {
-  const { colors } = useTheme();
-  const content = <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, minHeight: 44 }}>
-    <View style={{ width: 36, height: 36, backgroundColor: colors.primaryContainer, alignItems: 'center', justifyContent: 'center', borderRadius: 12 }}>
-      <Icon source={icons[item.slot]} size={20} color={colors.onPrimaryContainer} />
+  const { colors } = useDesign();
+  const content = <View style={layout.row}>
+    <View style={{ backgroundColor: colors.surfaceContainer, borderRadius: radius.lg, padding: space.xs }}>
+      <GarmentArt item={item} size={48} />
     </View>
     <Text variant="bodyLarge" style={{ flexShrink: 1 }}>{item.name}</Text>
   </View>;
-  return onPress ? <TouchableRipple onPress={onPress} accessibilityRole="button">{content}</TouchableRipple> : content;
+  return onPress ? <TouchableRipple style={layout.grow} onPress={onPress} accessibilityRole="button">{content}</TouchableRipple> : content;
+}
+export function Look({ items, onPress }: { items: Garment[]; onPress?: () => void }) {
+  const { colors } = useDesign();
+  const order = Object.keys(slotNames);
+  const sorted = items.slice().sort((a,b) => order.indexOf(a.slot) - order.indexOf(b.slot));
+  const { width, fontScale } = useWindowDimensions();
+  const columns = width < 360 || fontScale > 1.15 ? 3 : 4;
+  const count = Math.min(columns, sorted.length);
+  const illustrationSize = Math.min(80, Math.floor((width - 2 * space.xl) / count) - 2 * space.sm);
+  return <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: space.md }}>
+    {sorted.map(item => <View key={item.id} style={{ width: `${100/count}%`, alignItems: 'center' }}>
+      <Pressable disabled={!onPress} onPress={onPress} accessibilityRole={onPress ? 'button' : 'text'} accessibilityLabel={item.name}
+        style={({ pressed }) => ({ opacity: pressed ? .65 : 1, alignItems: 'center', gap: space.sm, width: '100%' })}>
+        <View style={{ borderRadius: radius.xl, backgroundColor: colors.surfaceContainer, padding: space.xs }}>
+          <GarmentArt item={item} size={illustrationSize} />
+        </View>
+        <Text variant="labelMedium" style={{ textAlign: 'center' }}>{item.name}</Text>
+      </Pressable>
+    </View>)}
+  </View>;
 }
 
 export function WeatherHero({ place, current, onPlace, loading, updated }: {
   place: Place; current?: Current; onPlace: () => void; loading: boolean; updated?: string;
 }) {
-  const p = palette(current);
+  const { scene } = useDesign();
   const condition = current ? weatherLabel(current.code, current.day) : undefined;
-  return <LinearGradient colors={p.sky} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
-    style={{ borderRadius: 32, minHeight: 260, padding: 22, overflow: 'hidden', justifyContent: 'space-between', gap: 14 }}>
-    <View style={{ position: 'absolute', right: -54, top: -105, height: 286, width: 286, borderRadius: 180, backgroundColor: '#FFFFFF12' }} />
-    <View style={{ position: 'absolute', right: -76, bottom: -132, height: 260, width: 260, borderRadius: 160, borderWidth: 1, borderColor: '#FFFFFF35' }} />
-    <View style={layout.between}>
-      <TouchableRipple onPress={onPlace} borderless accessibilityRole="button" accessibilityLabel={`Cambia città, ${place.name}`} style={{ borderRadius: 24, backgroundColor: '#FFFFFF24' }}>
-        <View style={[layout.row, { paddingHorizontal: 13, minHeight: 44 }]}><Icon source="map-marker-outline" size={18} color="white" />
-          <Text variant="labelLarge" style={{ color: 'white', fontWeight: '700' }}>{place.name}</Text><Icon source="chevron-down" size={19} color="white" /></View>
-      </TouchableRipple>
-      <Text variant="labelMedium" style={{ color: '#FFFFFFE6' }}>{updated ?? 'Adesso'}</Text>
-    </View>
-    <View style={layout.between}>
-      <View style={{ flexShrink: 1 }}>
-        <Text style={{ color: 'white', fontSize: 74, lineHeight: 86, fontWeight: '400', letterSpacing: -5 }}>{current ? `${Math.round(current.temp)}°` : '—'}</Text>
-        <Text variant="titleMedium" style={{ color: 'white' }}>{condition?.label ?? (loading ? 'Aggiornamento meteo…' : 'Meteo non disponibile')}</Text>
+  const ink = { color: scene.ink };
+  return <View style={{ borderRadius: radius.xl, minHeight: 180, paddingHorizontal: space.xl, paddingVertical: space.md, overflow: 'hidden', backgroundColor: scene.mist }}>
+    <Landscape night={current?.day === false} storm={(current?.code ?? 0) >= 95} />
+    <TouchableRipple onPress={onPlace} borderless accessibilityRole="button" accessibilityLabel={`Cambia città, ${place.name}`}
+      style={{ alignSelf: 'flex-start', borderRadius: radius.md, maxWidth: '80%' }}>
+      <View style={[layout.row, { minHeight: 44 }]}>
+        <Icon source="map-marker-outline" size={20} color={scene.ink} />
+        <Text variant="titleMedium" numberOfLines={1} style={[ink, layout.title]}>{place.name}</Text>
+        <Icon source="chevron-down" size={20} color={scene.ink} />
       </View>
-      <Icon source={condition?.icon ?? 'weather-partly-cloudy'} size={102} color="#FFFFFFED" />
+    </TouchableRipple>
+    <View style={[layout.row, { minHeight: 68 }]}>
+      <Text variant="displayLarge" style={[ink, { letterSpacing: -3 }]}>{current ? `${Math.round(current.temp)}°` : '—'}</Text>
+      {loading && <ActivityIndicator size={16} color={scene.ink} />}
     </View>
-    <Text variant="labelLarge" style={{ color: 'white' }}>{current ? `Percepita ${Math.round(current.feels)}°` : 'Previsioni da Open-Meteo'}</Text>
-  </LinearGradient>;
+    <Text variant="titleMedium" style={ink}>{condition?.label ?? (loading ? 'Aggiornamento…' : 'Meteo assente')}</Text>
+    <Text variant="bodySmall" style={ink}>{current ? `Percepita ${Math.round(current.feels)}°${updated ? ' · ' + updated : ''}` : 'Open-Meteo'}</Text>
+  </View>;
 }
 
 export function Timeline({ hours, timezone }: { hours: Hour[]; timezone: string }) {
-  const { colors } = useTheme();
+  const { colors } = useDesign();
   if (!hours.length) return null;
   return <Panel>
-    <View style={layout.between}><Text variant="titleMedium" style={layout.label}>Previsioni orarie</Text><Text variant="labelSmall">Open-Meteo</Text></View>
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-      {hours.map(h => <View key={h.at} style={{ minWidth: 69, paddingVertical: 10, alignItems: 'center', gap: 6, borderRadius: 17, backgroundColor: colors.background }}>
-        <Text variant="labelMedium">{time(h.at, timezone)}</Text>
-        <Icon size={25} color={colors.primary} source={weatherLabel(h.code).icon} />
-        <Text variant="titleMedium" style={layout.label}>{Math.round(h.temp)}°</Text>
-        <Text variant="labelSmall" accessibilityLabel={h.chance === null ? 'Probabilità pioggia non disponibile' : `Pioggia ${h.chance}%`}>☂ {h.chance ?? '–'}{h.chance === null ? '' : '%'}</Text>
-        <Text variant="labelSmall">{Math.round(h.wind)} km/h</Text>
-      </View>)}
+    <Text variant="titleMedium">Previsioni orarie</Text>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.xs }}>
+      {hours.map((h, index) => {
+        const clock = time(h.at, timezone);
+        const label = weatherLabel(h.code, h.day ?? true);
+        return <View key={h.at} accessible accessibilityLabel={`${clock}, ${label.label}, ${Math.round(h.temp)} gradi, pioggia ${h.chance ?? 'incerta'}, vento ${Math.round(h.wind)} chilometri orari`}
+          style={{ minWidth: 64, paddingVertical: space.md, alignItems: 'center', gap: space.sm, borderRadius: radius.lg, backgroundColor: index === 0 ? colors.primaryContainer : colors.surfaceContainer }}>
+          <Text variant="labelMedium">{clock}</Text>
+          <Icon size={24} color={colors.primary} source={label.icon} />
+          <Text variant="titleMedium">{Math.round(h.temp)}°</Text>
+          <View style={[layout.row, { gap: space.xs }]}><Icon source="water-outline" size={14} color={colors.primary} />
+            <Text variant="labelSmall">{h.chance === null ? '–' : h.chance + '%'}</Text></View>
+          <Text variant="labelSmall">{Math.round(h.wind)} km/h</Text>
+        </View>;
+      })}
     </ScrollView>
   </Panel>;
 }

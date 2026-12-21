@@ -170,12 +170,14 @@ The visual identity should be based on a harmonious combination of:
 
 Use the following approximate colors as initial inspiration:
 
-- Sage Green: #789A83
-- Dusty Blue: #899BB1
-- Soft Blue: #BBD4FF
-- Mint Green: #BDEFD7
-- Ice Blue: #D8E9FF
-- Bright Blue: #5795F4
+- Background: #B7CCE2
+- Card and container: #DCE8F4
+- Main buttons / card: #608FCB
+- Secondary buttons / cards: #829D91
+- Success: #829D91
+- Badges / small details: #B5DFD0
+- Main text: #344A60
+- Secondary text: #64798F
 
 These colors are references, not strict limitations.
 
@@ -282,6 +284,11 @@ Use the reference as an aesthetic direction, not as a rigid template.
 Do not make the entire application green and blue. Use neutral surfaces as the foundation and introduce the palette strategically.
 
 Prioritize elegance, consistency, readability and visual hierarchy.
+
+REFERENCES:
+- https://s3-alpha.figma.com/hub/file/3635269345/d246bb77-c35e-49a9-b5e7-6c79c0d70492-cover.png
+- https://cdn.dribbble.com/userupload/49924190/file/c5e6e40270ad5662d18a79652a1c451a.png?resize=1600x1200&vertical=center
+- https://storage.googleapis.com/gd-prod/images/2ed0542d-0c50-4799-bb1c-cecf470f1d94.8494d1c6917c203f.webp
 
 ---
 

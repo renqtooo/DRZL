@@ -12,7 +12,7 @@ export async function exportFile(value: string) {
   const url = URL.createObjectURL(new Blob([value], { type: 'application/json' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'vesti-diario.json';
+  link.download = 'DRZL-diario.json';
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

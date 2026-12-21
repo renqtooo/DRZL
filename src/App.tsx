@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Linking, RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
+import { AppState, Image, Linking, RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import MaterialIcon from '@expo/vector-icons/MaterialCommunityIcons';
-import { ActivityIndicator, BottomNavigation, Button, Chip, Icon, IconButton, List, PaperProvider, Snackbar, Switch, Text } from 'react-native-paper';
+import { ActivityIndicator, BottomNavigation, Button, SegmentedButtons, TouchableRipple, Icon, IconButton, List, PaperProvider, Snackbar, Switch, Text } from 'react-native-paper';
 import { randomUUID } from 'expo-crypto';
 import { allowReminders, cancelReminder, deviceStore, exportFile, importFile, listenForRating, remindersSupported, scheduleReminder } from './device';
 import { CityForm, GarmentForm, OutfitForm, PlanForm, planSummary } from './forms';
-import { ItemTile, Panel, Sheet, Timeline, WeatherHero, layout, weatherTheme } from './ui';
+import { Chip, ItemTile, Look, Panel, Reveal, Sheet, Timeline, WeatherHero, layout } from './ui';
+import { appearances, radius, space, weatherTheme, type Appearance } from './theme';
+import { confirmTouch, usePreferences } from './preferences';
 import { useJournal } from './useJournal';
 import { getWeather, placeKey, readingForWindow } from './weather';
 import { recommend, wornAt } from './advice';
@@ -17,7 +19,7 @@ import { activityNames, catalogue, comfortNames, hour, minute, parseJournal, slo
 type Dialog = 'city' | 'settings' | 'plan' | 'outfit' | 'history' | 'why' | 'return' | 'change' | 'extend' | 'garment' | 'delete' | 'import' | 'mixed' | 'correctPlan' | 'correctOutfit';
 const tabs = [
   { key: 'today', title: 'Oggi', focusedIcon: 'weather-partly-cloudy' },
-  { key: 'history', title: 'Storico', focusedIcon: 'notebook-outline' },
+  { key: 'history', title: 'Storico', focusedIcon: 'history' },
   { key: 'closet', title: 'Guardaroba', focusedIcon: 'hanger' },
 ];
 const activityIcons: Record<Activity, string> = { walking: 'walk', still: 'seat-outline', sport: 'run', inside: 'home-outline' };
@@ -38,7 +40,7 @@ function useForecast(place: Place, enabled: boolean) {
     const controller = new AbortController();
     const ignoreCache = force.current;
     force.current = false;
-    const cacheKey = `vesti.weather.${key}`;
+    const cacheKey = `drzl.weather.${key}`;
     setLoading(true);
     setFailed(false);
     void (async () => {
@@ -84,13 +86,15 @@ export default function App() {
   const [laterPlan, setLaterPlan] = useState<Plan>();
   const [imported, setImported] = useState<typeof journal>();
   const [showPlan, setShowPlan] = useState(false);
+  const [useSavedLook, setUseSavedLook] = useState(false);
   const [planningOpen, setPlanningOpen] = useState(false);
   const [draftRating, setDraftRating] = useState<Rating>();
   const [firstSensation, setFirstSensation] = useState<Comfort>('hot');
   const [lastSensation, setLastSensation] = useState<Comfort>('cold');
   const attempts = useRef(new Map<string, number>());
   const lastReminder = useRef<string | undefined>(undefined);
-  const theme = useMemo(() => weatherTheme(weather?.current), [weather?.current]);
+  const { appearance, chooseAppearance, dark, loaded, reduced } = usePreferences();
+  const theme = useMemo(() => weatherTheme(weather?.current, dark, loaded, reduced), [weather?.current, dark, loaded, reduced]);
   const { colors } = theme;
   const currentPlace = useMemo(() => ({ ...journal.place, timezone: weather?.timezone ?? journal.place.timezone }), [journal.place, weather]);
   const start = startTime ?? now;
@@ -120,7 +124,7 @@ export default function App() {
   const patchOuting = useCallback((id: string, fn: (value: Outing) => Outing) => {
     edit(j => ({ ...j, outings: j.outings.map(o => o.id === id ? fn(o) : o) }));
   }, [edit]);
-  const close = () => { setDialog(undefined); setDraftRating(undefined); setPastPlan(undefined); setLaterPlan(undefined); };
+  const close = () => { setDialog(undefined); setDraftRating(undefined); setPastPlan(undefined); setLaterPlan(undefined); setUseSavedLook(false); };
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), minute);
@@ -170,22 +174,21 @@ export default function App() {
     () => {});
   }, [journal.outings, ready, now, patchOuting]);
 
-  function choosePlace(place: Place) { edit(j => ({ ...j, place })); close(); }
+  function choosePlace(place: Place) { setShowPlan(false); edit(j => ({ ...j, place })); close(); }
   function setPlan(value: Plan) {
     setStart(value.start);
     setDuration((value.end - value.start) / minute);
     setActivity(value.activity);
     setTrip(value.trip);
     setStopAt(value.stopAt);
+    setPlanningOpen(false);
     close();
   }
   function begin(outfit: Outfit, backfill = pastPlan, fromSaved?: Outing) {
     const at = Date.now();
-    const value = fromSaved
-      ? { ...fromSaved.plan, start: at, end: at + (fromSaved.plan.end - fromSaved.plan.start),
-          stopAt: fromSaved.plan.stopAt ? at + fromSaved.plan.stopAt - fromSaved.plan.start : undefined }
-      : backfill ?? { ...plan, start: future ? start : at, end: future ? end : at + duration * minute };
-    const isPlanned = !backfill && !fromSaved && future;
+    const value = backfill ?? { ...plan, start: future ? start : at, end: future ? end : at + duration * minute };
+    const isPlanned = !backfill && future;
+    confirmTouch();
     const saved: Outing = {
       id: fromSaved?.id ?? randomUUID(),
       plan: value, status: backfill ? 'done' : isPlanned ? 'planned' : 'active',
@@ -194,13 +197,16 @@ export default function App() {
     };
     edit(j => ({ ...j, outings: [saved, ...j.outings.filter(o => o.id !== fromSaved?.id && !(isPlanned && o.status === 'planned'))] }));
     close();
+    setNow(at);
+    setPlanningOpen(false);
     setShowPlan(false);
     if (backfill) { setSelectedId(saved.id); setDialog('history'); }
-    else { setTab(0); setMessage(isPlanned ? 'Piano salvato' : 'Uscita iniziata'); }
+    else { setTab(0); setMessage(isPlanned ? 'Piano salvato' : ''); }
   }
 
   function finish(rating?: Rating, paired?: Rating[]) {
     if (!active) return;
+    confirmTouch();
     const left = Date.now();
     patchOuting(active.id, o => ({ ...o, status: 'done', actualEnd: Math.max(o.plan.start + minute, left),
       ratings: paired ? [...o.ratings.filter(r => r.at !== undefined), ...paired] : rating ? [...o.ratings.filter(r => r.at !== undefined), rating] : o.ratings }));
@@ -227,10 +233,16 @@ export default function App() {
   const recent = weather && Date.now() - weather.fetched > cacheDuration;
   const persistedHeader = { maxWidth: 1050, width: '100%' as const, alignSelf: 'center' as const };
 
-  const ratingButtons = (action: (comfort: Comfort) => void) => <View style={layout.wrap}>{(Object.keys(comfortNames) as Comfort[]).map(comfort =>
-    <Button mode={comfort === 'good' ? 'contained' : 'outlined'} key={comfort} icon={comfortIcons[comfort]} onPress={() => action(comfort)}>{comfortNames[comfort]}</Button>)}</View>;
+  const ratingButtons = (action: (comfort: Comfort) => void) => <View style={layout.row}>{(Object.keys(comfortNames) as Comfort[]).map(comfort =>
+    <TouchableRipple key={comfort} accessibilityRole="button" accessibilityLabel={comfortNames[comfort]} onPress={() => action(comfort)} borderless
+      style={{ flex: 1, backgroundColor: comfort === 'good' ? colors.tertiaryContainer : colors.surfaceContainer, borderRadius: radius.lg }}>
+      <View style={{ alignItems: 'center', paddingVertical: space.md, gap: space.xs }}>
+        <Icon size={28} source={comfortIcons[comfort]} color={comfort === 'cold' ? colors.primary : comfort === 'good' ? colors.success : colors.warning} />
+        <Text variant="labelLarge">{comfortNames[comfort]}</Text>
+      </View>
+    </TouchableRipple>)}</View>;
 
-  const weatherColumn = <View style={{ flex: isWide ? 0.9 : undefined, gap: 14, minWidth: 0 }}>
+  const weatherColumn = <View style={[layout.column, { flex: isWide ? 0.9 : undefined }]}>
     <WeatherHero place={currentPlace} current={weather?.current} loading={loading} onPlace={() => setDialog('city')}
       updated={recent ? `Agg. ${time(weather.fetched, currentPlace.timezone)}` : undefined} />
     {failed && <Panel><Text>{weather ? 'Connessione assente o servizio non disponibile. Mostro gli ultimi dati salvati.' : 'Il meteo è temporaneamente irraggiungibile.'}</Text>
@@ -238,14 +250,20 @@ export default function App() {
     {isWide && <Timeline hours={displayHours} timezone={currentPlace.timezone} />}
   </View>;
 
-  const planPanel = !isWide && !planningOpen ? <Panel><View style={layout.between}>
-    <View style={{ flex: 1, gap: 5 }}><Text variant="titleMedium" style={layout.title}>La tua uscita</Text>
-      <Text variant="bodyMedium">{future ? planSummary(plan) : `Adesso–${time(end, currentPlace.timezone)}`} · {activityNames[activity]}</Text></View>
-    <Button mode="contained-tonal" onPress={() => setPlanningOpen(true)}>Modifica</Button>
-  </View></Panel> : <Panel>
+  const planPanel = !planningOpen ?
+    <TouchableRipple accessibilityRole="button" accessibilityLabel="Modifica orari e attività" onPress={() => setPlanningOpen(true)}
+      style={{ backgroundColor: colors.surfaceContainer, borderRadius: radius.lg }} borderless>
+      <View style={[layout.between, { padding: space.lg }]}>
+        <Icon source="clock-outline" size={20} color={colors.primary} />
+        <Text variant="labelLarge" style={layout.grow}>{future ? planSummary(plan) : `Ora – ${time(end, currentPlace.timezone)}`}</Text>
+        <Icon source={activityIcons[activity]} size={20} color={colors.primary} />
+        <Text variant="labelLarge">{activityNames[activity]}</Text>
+        <Icon source="chevron-down" size={20} color={colors.onSurfaceVariant} />
+      </View>
+    </TouchableRipple> : <Panel>
     <View style={layout.between}><Text variant="titleLarge" style={layout.title}>La tua uscita</Text><View style={layout.row}>
       <IconButton icon="tune-variant" accessibilityLabel="Orari e attività" onPress={() => setDialog('plan')} />
-      {!isWide && <IconButton icon="chevron-up" accessibilityLabel="Comprimi piano" onPress={() => setPlanningOpen(false)} />}
+      <IconButton icon="chevron-up" accessibilityLabel="Comprimi piano" onPress={() => setPlanningOpen(false)} />
     </View></View>
     <View style={layout.between}><Text variant="labelLarge">Partenza</Text><Text variant="labelMedium">{future ? planSummary(plan) : 'Adesso'}</Text></View>
     <View style={layout.wrap}>
@@ -256,8 +274,8 @@ export default function App() {
       }}>Più tardi</Chip>
     </View>
     <Text variant="labelLarge">Quanto starai fuori?</Text>
-    <View style={layout.wrap}>{[[30, '30 min'], [60, '1 ora'], [120, '2 ore'], [240, '4 ore']].map(([value, name]) =>
-      <Chip key={value} selected={duration === value} onPress={() => { setDuration(Number(value)); setStopAt(undefined); }}>{name}</Chip>)}</View>
+    <SegmentedButtons value={String(duration)} onValueChange={value => { setDuration(Number(value)); setStopAt(undefined); }}
+      buttons={[30,60,120,240].map(n => ({ value: String(n), label: n === 30 ? '30 min' : n / 60 + ' h' }))} />
     <Text variant="labelLarge">Cosa farai?</Text>
     <View style={layout.wrap}>{(Object.keys(activityNames) as Activity[]).map(key =>
       <Chip key={key} icon={activityIcons[key]} selected={activity === key} onPress={() => { setActivity(key); setStopAt(undefined); }}>{activityNames[key]}</Chip>)}</View>
@@ -268,21 +286,26 @@ export default function App() {
   const suggestionPanel = <Panel>
     <View style={layout.between}>
       <Text variant="titleLarge" style={layout.title}>Come vestirti</Text>
-      {advice && <IconButton icon="information-outline" accessibilityLabel="Perché questo consiglio" onPress={() => setDialog('why')} />}
+      {advice && <Button compact icon="pencil-outline" onPress={() => { setSelectedId(undefined); setDialog('outfit'); }}>Modifica</Button>}
     </View>
     {advice?.outfit.worn.length ? <>
-      <Text variant="labelLarge" style={{ color: colors.primary }}>Indossa alla partenza</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 18 }}>{advice.outfit.worn.map(item => <ItemTile key={item.id} item={item} />)}</View>
-      {advice.outfit.packed.length > 0 && <>
-        <Text variant="labelLarge" style={{ color: colors.primary }}>Porta con te</Text>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 18 }}>{advice.outfit.packed.map(item => <ItemTile key={item.id} item={item} />)}</View>
-      </>}
-      <View style={{ borderRadius: 18, backgroundColor: colors.primaryContainer, padding: 12, gap: 4 }}>
-        <Text variant="bodyMedium" style={{ color: colors.onPrimaryContainer }}>{advice.reason}</Text>
-        <Text variant="labelSmall" style={{ color: colors.onPrimaryContainer }}>{advice.cases.length ? `${advice.cases.length} uscite simili nello storico` : 'Consiglio iniziale'}</Text>
-      </View>
-      {isWide && <Button mode="contained" icon={future ? 'calendar-check-outline' : 'arrow-right'} contentStyle={{ height: 50 }} onPress={() => begin(advice.outfit, undefined, showPlan ? planned : undefined)}>{future ? 'Salva piano' : 'Esco così'}</Button>}
-      <Button mode="text" onPress={() => setDialog('outfit')}>Cambio qualcosa</Button>
+      <Look items={advice.outfit.worn} onPress={() => { setSelectedId(undefined); setDialog('outfit'); }} />
+      {advice.outfit.packed.length > 0 && <View style={layout.row}>
+        <Icon source="bag-personal-outline" color={colors.secondary} size={20} />
+        <Text style={layout.grow} variant="bodyMedium">Porta con te · {advice.outfit.packed.map(g => g.name).join(', ')}</Text>
+      </View>}
+      <TouchableRipple onPress={() => setDialog('why')} accessibilityLabel="Perché questo consiglio" accessibilityRole="button" borderless
+        style={{ borderRadius: radius.lg, backgroundColor: colors.tertiaryContainer }}>
+        <View style={layout.note}>
+          <Icon source="lightbulb-on-outline" size={22} color={colors.tertiary} />
+          <View style={[layout.grow, { gap: space.xs }]}>
+            <Text variant="bodyMedium" style={{ color: colors.onTertiaryContainer }}>{advice.reason}</Text>
+            {advice.cases.length > 0 && <Text variant="labelSmall" style={{ color: colors.onTertiaryContainer }}>{advice.cases.length === 1 ? '1 uscita simile' : `${advice.cases.length} uscite simili`}</Text>}
+          </View>
+          <Icon source="chevron-right" size={20} color={colors.tertiary} />
+        </View>
+      </TouchableRipple>
+      {isWide && <Button mode="contained" icon={future ? 'calendar-check-outline' : 'arrow-right'} contentStyle={layout.action} onPress={() => begin(advice.outfit, undefined, showPlan ? planned : undefined)}>{future ? 'Salva piano' : 'Esco così'}</Button>}
     </> : <>
       <Text variant="bodyMedium">{loading ? 'Sto verificando il meteo per tutta l’uscita.' : 'Consiglio non disponibile per questo intervallo. Puoi registrare comunque i tuoi vestiti.'}</Text>
       <Button mode="contained" icon="plus" onPress={() => setDialog('outfit')}>Scegli i vestiti</Button>
@@ -292,7 +315,7 @@ export default function App() {
   const activePanel = active && <Panel>
     <View style={layout.between}><Text variant="titleLarge" style={layout.title}>Sei fuori</Text><Icon size={25} color={colors.primary} source="walk" /></View>
     <Text>{active.plan.place.name} · Rientro previsto {time(active.plan.end, active.plan.place.timezone)}</Text>
-    {wornAt(active.outfit, active.changes, now).map(item => <ItemTile key={item.id} item={item} />)}
+    <Look items={wornAt(active.outfit, active.changes, now)} onPress={() => setDialog('change')} />
     {remainingAdvice?.changes.length ? <Text>{remainingAdvice.reason}</Text> : null}
     {!!active.ratings.length && <Text variant="bodySmall">Ultimo voto · {comfortNames[active.ratings[active.ratings.length - 1]!.comfort]}</Text>}
     {now < active.plan.end && <>
@@ -302,8 +325,8 @@ export default function App() {
         setMessage('Sensazione registrata');
       })}
     </>}
-    <View style={layout.wrap}><Button onPress={() => setDialog('change')}>Metto o tolgo un capo</Button><Button onPress={() => setDialog('extend')}>Resto fuori di più</Button></View>
-    <Button mode="contained" icon="home-outline" contentStyle={{ height: 50 }} onPress={() => { setDraftRating(undefined); setDialog('return'); }}>Sono rientrato</Button>
+    <View style={layout.wrap}><Button onPress={() => setDialog('change')}>Cambia strato</Button><Button onPress={() => setDialog('extend')}>Prolunga</Button></View>
+    <Button mode="contained" icon="home-outline" contentStyle={layout.action} onPress={() => { setDraftRating(undefined); setDialog('return'); }}>Sono rientrato</Button>
     <Button compact onPress={() => { setSelectedId(active.id); setDialog('delete'); }}>Non sono uscito</Button>
   </Panel>;
 
@@ -320,48 +343,55 @@ export default function App() {
         setShowPlan(true);
         reload();
       }}>Aggiorna per uscire ora</Button>
-      {showPlan && <Button onPress={() => { setSelectedId(planned.id); setDialog('outfit'); }}>Usa i vestiti salvati</Button>}
+      {showPlan && <Button onPress={() => { setUseSavedLook(true); setDialog('outfit'); }}>Usa i vestiti salvati</Button>}
       <IconButton icon="close" accessibilityLabel="Rimuovi piano" onPress={() => { setSelectedId(planned.id); setDialog('delete'); }} />
     </View>
   </Panel>;
 
   return <SafeAreaProvider><PaperProvider theme={theme} settings={{ icon: props => <MaterialIcon {...props} name={props.name as keyof typeof MaterialIcon.glyphMap} /> }}>
-    <StatusBar style="dark" />
+    <StatusBar style={dark ? 'light' : 'dark'} />
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top', 'left', 'right']}>
-      <View style={{ borderBottomWidth: 1, borderColor: colors.outlineVariant, backgroundColor: colors.surface }}>
-        <View style={[persistedHeader, layout.between, { paddingHorizontal: 18, minHeight: 65 }]}>
+      <View style={{ backgroundColor: colors.surface }}>
+        <View style={[persistedHeader, layout.between, layout.header]}>
           <View style={layout.row}>
-            <View style={{ backgroundColor: colors.primaryContainer, borderRadius: 15, padding: 9 }}><Icon source="weather-partly-cloudy" size={23} color={colors.onPrimaryContainer} /></View>
-            <Text variant="headlineSmall" style={{ fontWeight: '800', letterSpacing: -1 }}>Vestì</Text>
+            <Image source={require('../assets/logo.png')} style={layout.brand} accessible={false} />
+            <Text variant="titleLarge" style={layout.brandName}>DRZL</Text>
           </View>
           <IconButton icon="cog-outline" accessibilityLabel="Impostazioni" onPress={() => setDialog('settings')} />
         </View>
       </View>
       {!ready ? <View style={{ padding: 24 }}>{storageError ? <Text>Impossibile aprire il diario locale. Riavvia l’app per riprovare.</Text> : <ActivityIndicator />}</View>
-        : <ScrollView key={tab} style={{ flex: 1 }} contentContainerStyle={[persistedHeader, { padding: 16, paddingBottom: 28, gap: 14 }]}
+        : <ScrollView key={tab} style={{ flex: 1 }} contentContainerStyle={[persistedHeader, layout.content]}
           refreshControl={tab === 0 ? <RefreshControl refreshing={loading} onRefresh={() => reload()} /> : undefined}>
           {storageError && <Text>Il salvataggio non è riuscito. Esporta il diario dalle impostazioni.</Text>}
+          <Reveal>
           {tab === 0 && <>
-            <View style={{ flexDirection: isWide ? 'row' : 'column', gap: 16, alignItems: isWide ? 'flex-start' : 'stretch' }}>
+            <View style={{ flexDirection: isWide ? 'row' : 'column', gap: space.lg, alignItems: isWide ? 'flex-start' : 'stretch' }}>
               {weatherColumn}
-              <View style={{ flex: isWide ? 1 : undefined, gap: 14, minWidth: 0 }}>
+              <View style={[layout.column, { flex: isWide ? 1 : undefined }]}>
                 {activePanel ?? <>{savedPanel}{planPanel}{suggestionPanel}</>}
               </View>
             </View>
             {!isWide && <Timeline hours={displayHours} timezone={currentPlace.timezone} />}
-            <Button compact onPress={() => void Linking.openURL('https://open-meteo.com/')}>Dati Open-Meteo · elaborati da Vestì</Button>
+            <Button compact onPress={() => void Linking.openURL('https://open-meteo.com/')}>Dati Open-Meteo · elaborati da DRZL</Button>
           </>}
           {tab === 1 && <>
             <View style={layout.between}><Text variant="headlineMedium" style={layout.title}>Storico</Text>
               <Button icon="plus" onPress={() => { setPastPlan({ ...plan, start: now - 2 * hour, end: now - minute, stopAt: undefined }); setDialog('plan'); }}>Aggiungi</Button></View>
-            {!journal.outings.some(o => o.status === 'done') && <Panel><Text variant="titleMedium">Le tue uscite, qui</Text><Text>Quando rientri, dai un voto al completo. Vestì userà le tue esperienze per i prossimi consigli.</Text></Panel>}
+            {!journal.outings.some(o => o.status === 'done') && <View style={{ alignItems: 'center', paddingVertical: space.touch, gap: space.lg }}>
+              <View style={{ borderRadius: radius.full, padding: space.xxl, backgroundColor: colors.tertiaryContainer }}>
+                <Icon source="notebook-edit-outline" size={48} color={colors.tertiary} />
+              </View>
+              <Text variant="titleLarge">Il tuo diario</Text>
+              <Text variant="bodyLarge" style={{ textAlign: 'center', maxWidth: 300, color: colors.onSurfaceVariant }}>Qui ritroverai i vestiti che hai scelto e come ti sei sentito in ogni uscita.</Text>
+            </View>}
             {journal.outings.filter(o => o.status === 'done').sort((a, b) => b.plan.start - a.plan.start).map(o => {
               const comfort = o.ratings.at(-1)?.comfort;
-              return <Panel key={o.id}><List.Item title={`${o.plan.place.name} · ${activityNames[o.plan.activity]}`}
-                description={`${planSummary(o.plan)}\n${o.outfit.worn.map(g => g.name).join(', ')}`}
+              return <List.Item key={o.id} style={{ backgroundColor: colors.surfaceContainer, borderRadius: radius.lg, padding: space.sm }} title={`${o.plan.place.name} · ${activityNames[o.plan.activity]}`}
+                description={`${planSummary({ ...o.plan, end: o.actualEnd ?? o.plan.end })}\n${o.outfit.worn.map(g => g.name).join(', ')}`}
                 descriptionNumberOfLines={3} onPress={() => viewOuting(o.id)}
                 left={props => <List.Icon {...props} icon={comfort ? comfortIcons[comfort] : 'note-outline'} />}
-                right={props => <List.Icon {...props} icon="chevron-right" />} /></Panel>;
+                right={props => <List.Icon {...props} icon="chevron-right" />} />;
             })}
           </>}
           {tab === 2 && <>
@@ -379,14 +409,18 @@ export default function App() {
               </View>;
             })}</Panel>
           </>}
+          </Reveal>
         </ScrollView>}
       {ready && !isWide && tab === 0 && !active && !!advice?.outfit.worn.length &&
-        <View style={{ paddingHorizontal: 16, paddingVertical: 8, backgroundColor: colors.surface, borderTopWidth: 1, borderColor: colors.outlineVariant }}>
-          <Button mode="contained" icon={future ? 'calendar-check-outline' : 'arrow-right'} contentStyle={{ height: 48 }}
+        <View style={[layout.nav, { backgroundColor: colors.surface }]}>
+          <Button mode="contained" icon={future ? 'calendar-check-outline' : 'arrow-right'} contentStyle={layout.action}
             onPress={() => begin(advice.outfit, undefined, showPlan ? planned : undefined)}>{future ? 'Salva piano' : 'Esco così'}</Button>
         </View>}
-      <BottomNavigation.Bar navigationState={{ index: tab, routes: tabs }} onTabPress={({ route }) => setTab(tabs.findIndex(item => item.key === route.key))}
-        style={{ backgroundColor: colors.surface }} activeColor={colors.onPrimaryContainer} />
+      <BottomNavigation.Bar navigationState={{ index: tab, routes: tabs }} onTabPress={({ route }) => {
+        setMessage('');
+        setTab(tabs.findIndex(item => item.key === route.key));
+      }}
+        style={{ backgroundColor: colors.surface }} activeColor={colors.onPrimaryContainer} activeIndicatorStyle={{ backgroundColor: colors.primaryContainer }} inactiveColor={colors.onSurfaceVariant} />
     </SafeAreaView>
     {dialog === 'city' && <CityForm close={close} choose={choosePlace} />}
     {dialog === 'plan' && <PlanForm original={pastPlan ?? laterPlan ?? plan} close={close} past={!!pastPlan} save={value => {
@@ -403,10 +437,10 @@ export default function App() {
       patchOuting(selected.id, o => ({ ...o, plan: value, actualEnd: value.end, recentChecked: false, recent: undefined }));
       setDialog('history');
     }} />}
-    {dialog === 'outfit' && <OutfitForm initial={showPlan && selected?.status === 'planned' ? selected.outfit : pastPlan ? last?.outfit ?? emptyOutfit : advice?.outfit ?? last?.outfit ?? emptyOutfit}
+    {dialog === 'outfit' && <OutfitForm initial={useSavedLook && planned ? planned.outfit : pastPlan ? last?.outfit ?? emptyOutfit : advice?.outfit ?? last?.outfit ?? emptyOutfit}
       garments={garments} last={last?.outfit} close={close}
       label={pastPlan ? 'Registra uscita' : future ? 'Salva piano' : 'Esco'}
-      save={outfit => { begin(outfit, pastPlan, showPlan && selected?.status === 'planned' ? selected : undefined); setShowPlan(false); }} />}
+      save={outfit => begin(outfit, pastPlan, showPlan && !pastPlan ? planned : undefined)} />}
     {dialog === 'correctOutfit' && selected && <OutfitForm initial={selected.outfit}
       garments={garments} close={close} label="Aggiorna vestiti"
       save={outfit => { patchOuting(selected.id, o => ({ ...o, outfit, packedConfirmed: false })); setDialog('history'); }} />}
@@ -423,7 +457,8 @@ export default function App() {
       {[...new Map([...active.outfit.worn, ...active.outfit.packed, ...active.changes.map(c => c.item)].map(g => [g.id, g])).values()].map(item => {
         const worn = wornAt(active.outfit, active.changes, Date.now()).some(g => g.id === item.id);
         return <Button key={item.id} mode="contained-tonal" icon={worn ? 'minus' : 'plus'} onPress={() => {
-          patchOuting(active.id, o => ({ ...o, changes: [...o.changes, { item, at: Date.now(), wear: !worn }] })); close();
+          const at = Date.now();
+          setNow(at); patchOuting(active.id, o => ({ ...o, changes: [...o.changes, { item, at, wear: !worn }] })); close();
         }}>{worn ? 'Tolgo' : 'Metto'} {item.name.toLowerCase()}</Button>;
       })}
     </Sheet>}
@@ -501,6 +536,9 @@ export default function App() {
     </Sheet>}
     {dialog === 'settings' && <Sheet title="Impostazioni" close={close}>
       <Button mode="contained-tonal" icon="map-marker-outline" onPress={() => setDialog('city')}>{currentPlace.name}</Button>
+      <Text variant="titleMedium">Aspetto</Text>
+      <SegmentedButtons value={appearance} onValueChange={mode => chooseAppearance(mode as Appearance)}
+        buttons={Object.entries(appearances).map(([value,label]) => ({ value, label }))} />
       <Text variant="labelLarge">Soffri di più il caldo o il freddo?</Text>
       <View style={layout.wrap}>{([-1, 0, 1] as const).map(value =>
         <Chip key={value} selected={journal.sensitivity === value} onPress={() => edit(j => ({ ...j, sensitivity: value }))}>{value === -1 ? 'Caldo' : value === 0 ? 'Nessuno' : 'Freddo'}</Chip>)}</View>
@@ -516,6 +554,7 @@ export default function App() {
       <Button mode="outlined" onPress={() => setDialog('settings')}>Torna alle impostazioni</Button>
       <Button mode="contained" onPress={() => { edit(() => imported); close(); setMessage('Diario importato'); }}>Sostituisci diario</Button>
     </Sheet>}
-    <Snackbar visible={!!message} onDismiss={() => setMessage('')} duration={2700}>{message}</Snackbar>
+    <Snackbar visible={!!message && !dialog} wrapperStyle={{ bottom: tab === 0 && !active && !isWide ? 156 : 88 }}
+      style={{ borderRadius: radius.md }} onDismiss={() => setMessage('')} duration={2000}>{message}</Snackbar>
   </PaperProvider></SafeAreaProvider>;
 }

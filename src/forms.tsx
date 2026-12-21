@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { ActivityIndicator, Button, Chip, IconButton, List, Switch, Text, TextInput } from 'react-native-paper';
+import { ActivityIndicator, Button, IconButton, List, Switch, Text, TextInput } from 'react-native-paper';
 import * as Location from 'expo-location';
 import { searchPlaces } from './weather';
-import { Sheet, icons, layout } from './ui';
+import { Chip, Sheet, icons, layout } from './ui';
 import { activityNames, date, hour, minute, slotNames, time, type Activity, type Garment, type Outfit, type Place, type Plan } from './model';
 
 export function CityForm({ close, choose }: { close: () => void; choose: (place: Place) => void }) {
@@ -43,7 +43,7 @@ export function CityForm({ close, choose }: { close: () => void; choose: (place:
     } finally { setLocating(false); }
   }
   return <Sheet title="Cambia città" close={close}>
-    <TextInput mode="outlined" label="Cerca una città" placeholder="Es. Torino" value={query} onChangeText={setQuery} left={<TextInput.Icon icon="magnify" />} />
+    <TextInput mode="outlined" autoFocus label="Cerca una città" placeholder="Es. Torino" value={query} onChangeText={setQuery} left={<TextInput.Icon icon="magnify" />} />
     <Button mode="contained-tonal" icon="crosshairs-gps" onPress={() => void locate()} loading={locating} disabled={locating}>Usa la mia posizione</Button>
     {searching && <ActivityIndicator />}
     {!!error && <Text>{error}</Text>}

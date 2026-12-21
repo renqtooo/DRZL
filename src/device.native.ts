@@ -52,7 +52,7 @@ export function listenForRating(callback: (id: string, action: string) => void) 
 }
 
 export async function exportFile(value: string) {
-  const file = new File(Paths.cache, 'vesti-diario.json');
+  const file = new File(Paths.cache, 'DRZL-diario.json');
   file.create({ overwrite: true });
   file.write(value);
   await Sharing.shareAsync(file.uri, { mimeType: 'application/json', UTI: 'public.json' });

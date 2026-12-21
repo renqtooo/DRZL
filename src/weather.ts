@@ -32,7 +32,7 @@ export async function searchPlaces(name: string, signal: AbortSignal): Promise<P
 }
 
 const fields = ['temperature_2m', 'apparent_temperature', 'precipitation_probability', 'precipitation',
-  'wind_speed_10m', 'wind_gusts_10m', 'weather_code'] as const;
+  'wind_speed_10m', 'wind_gusts_10m', 'weather_code', 'is_day'] as const;
 type Field = typeof fields[number];
 type ForecastResponse = {
   timezone: string;
@@ -55,7 +55,7 @@ export async function getWeather(place: Place, pastDays = 0, signal?: AbortSigna
       row.wind_speed_10m[i], row.wind_gusts_10m[i], row.weather_code[i],
     ];
     if (temp == null || feels == null || rain == null || wind == null || gust == null || code == null) return [];
-    return [{ at: epoch * 1000, temp, feels, rain, wind, gust, code, chance: row.precipitation_probability[i] ?? null }];
+    return [{ at: epoch * 1000, day: row.is_day[i] === 1, temp, feels, rain, wind, gust, code, chance: row.precipitation_probability[i] ?? null }];
   });
   if (!hours.length || !Number.isFinite(current.temperature_2m)) throw new Error('Previsioni non disponibili.');
   return {

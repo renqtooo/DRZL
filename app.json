@@ -1,29 +1,33 @@
 {
   "expo": {
-    "name": "Vestì",
-    "slug": "vesti-meteo",
+    "name": "DRZL",
+    "slug": "drzl",
+    "icon": "./assets/logo.png",
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "android": {
-      "package": "it.vesti.meteo"
+      "package": "it.drzl.meteo",
+      "versionCode": 1000000
     },
     "ios": {
-      "bundleIdentifier": "it.vesti.meteo"
+      "bundleIdentifier": "it.drzl.meteo"
     },
     "plugins": [
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Vestì usa la tua posizione per trovare il meteo della zona."
+          "locationWhenInUsePermission": "DRZL usa la tua posizione per trovare il meteo della zona."
         }
       ],
       "expo-notifications",
       "expo-sqlite",
       "expo-status-bar",
-      "expo-sharing"
+      "expo-sharing",
+      "expo-font"
     ],
     "web": {
+      "favicon": "./assets/logo.png",
       "bundler": "metro"
     }
   }
