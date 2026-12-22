@@ -1,12 +1,8 @@
 import { useEffect, useState } from 'react';
 import { isRunningInExpoGo } from 'expo';
-import { Platform } from 'react-native';
-import { deviceStore } from './device';
+import { AppState, Platform } from 'react-native';
 
 const repository = 'renqtooo/drzl';
-const checkKey = 'drzl.update.checkedDay';
-const promptKey = 'drzl.update.promptedDay';
-const releaseKey = 'drzl.update.available';
 const installedVersion = (require('../app.json') as { expo: { version: string } }).expo.version;
 
 export type ReleaseUpdate = { version: string; apkUrl: string };
@@ -34,64 +30,53 @@ function validRelease(value: unknown): ReleaseUpdate | undefined {
   const filename = `DRZL-v${version}.apk`;
   const asset = release.assets.find(item => item && typeof item === 'object' && item.name === filename);
   if (!asset || typeof asset.browser_download_url !== 'string') return undefined;
-  const url = new URL(asset.browser_download_url);
-  if (url.protocol !== 'https:' || url.hostname !== 'github.com' ||
-    url.pathname !== `/${repository}/releases/download/v${version}/${filename}`) return undefined;
-  return { version, apkUrl: url.toString() };
-}
-
-function localDay() {
-  const now = new Date();
-  return `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+  const apkUrl = `https://github.com/${repository}/releases/download/v${version}/${filename}`;
+  if (asset.browser_download_url !== apkUrl) return undefined;
+  return { version, apkUrl };
 }
 
 export function useReleaseUpdate() {
   const [available, setAvailable] = useState<ReleaseUpdate>();
-  const [offer, setOffer] = useState(false);
+  const [promptedVersion, setPromptedVersion] = useState<string>();
 
   useEffect(() => {
     if (Platform.OS !== 'android' || isRunningInExpoGo()) return;
-    let active = true;
+    let pending: AbortController | undefined;
     const check = async () => {
-      const day = localDay();
-      let candidate: ReleaseUpdate | undefined;
+      pending?.abort();
+      const request = new AbortController();
+      pending = request;
+      const timeout = setTimeout(() => request.abort(), 8000);
       try {
-        const cached = await deviceStore.getItem(releaseKey);
-        if (cached) candidate = validRelease(JSON.parse(cached));
-      } catch { /* A missing cache does not prevent the check. */ }
-      try {
-        if (await deviceStore.getItem(checkKey) !== day) {
-          await deviceStore.setItem(checkKey, day);
-          const controller = new AbortController();
-          const timeout = setTimeout(() => controller.abort(), 8000);
-          try {
-            const response = await fetch(`https://api.github.com/repos/${repository}/releases/latest`, {
-              headers: { Accept: 'application/vnd.github+json' }, signal: controller.signal,
-            });
-            if (response.ok) {
-              candidate = validRelease(await response.json());
-              if (candidate) await deviceStore.setItem(releaseKey, JSON.stringify({ tag_name: `v${candidate.version}`,
-                assets: [{ name: `DRZL-v${candidate.version}.apk`, browser_download_url: candidate.apkUrl }] }));
-              else await deviceStore.removeItem(releaseKey);
-            }
-          } finally { clearTimeout(timeout); }
-        }
-      } catch { /* Keep a previously discovered update when offline. */ }
-      if (!active) return;
-      setAvailable(candidate);
-      if (candidate) {
-        try { setOffer(await deviceStore.getItem(promptKey) !== day); }
-        catch { setOffer(true); }
+        const response = await fetch(`https://api.github.com/repos/${repository}/releases/latest`, {
+          headers: { Accept: 'application/vnd.github+json', 'Cache-Control': 'no-cache' },
+          signal: request.signal,
+        });
+        if (!response.ok) return;
+        const candidate = validRelease(await response.json());
+        if (!request.signal.aborted) setAvailable(candidate);
+      } catch { /* Retry on the next foreground transition. */ }
+      finally {
+        clearTimeout(timeout);
+        if (pending === request) pending = undefined;
       }
     };
-    void check();
-    return () => { active = false; };
+    let previousState = AppState.currentState ?? 'active';
+    if (previousState !== 'background' && previousState !== 'inactive') void check();
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active' && previousState !== 'active') void check();
+      previousState = state;
+    });
+    return () => {
+      subscription.remove();
+      pending?.abort();
+    };
   }, []);
 
   function markPrompted() {
-    setOffer(false);
-    void deviceStore.setItem(promptKey, localDay()).catch(() => {});
+    setPromptedVersion(available?.version);
   }
 
+  const offer = available !== undefined && available.version !== promptedVersion;
   return { available, offer, markPrompted };
 }
