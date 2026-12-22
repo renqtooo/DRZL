@@ -211,11 +211,25 @@ export function recommend(plan: Plan, samples: Hour[], garments: Garment[], outi
       ...items.filter(g => !previous.some(item => item.id === g.id)).map(item => ({ at, item, wear: true }))];
   });
   const cases = [...new Set(lifted.flatMap(l => l.cases.filter(c => c.weight >= 0.25).map(c => c.example.id)))];
+  const precedent = lifted.flatMap(input => input.cases)
+    .filter(({ weight }) => weight >= 0.25)
+    .sort((a, b) => b.weight - a.weight)[0]?.example;
+  let personalReason: string | undefined;
+  if (precedent) {
+    const { block, garments, score } = precedent;
+    const conditions = block.activity === 'inside'
+      ? 'In un’uscita simile al chiuso'
+      : `In un’uscita simile, con ${Math.round(block.feels)} °C percepiti${block.wind ? ' e vento forte' : ''}`;
+    const sensation = score > 0 ? 'avevi freddo' : score < 0 ? 'avevi caldo' : 'stavi bene';
+    const layers = garments.filter(g => g.slot === 'base' || g.slot === 'mid' || g.slot === 'shell');
+    const clothing = (layers.length ? layers : garments).map(g => g.name.toLowerCase()).join(', ');
+    personalReason = `${conditions}, ${sensation}${clothing ? ` con ${clothing}` : ''}.`;
+  }
   const firstChange = changes[0];
   const wet = blocks.find(b => b.wet);
   const tz = plan.place.timezone;
   const reason = firstChange
     ? `Verso le ${time(firstChange.at, tz)} ${firstChange.wear ? 'indossa' : 'togli'} ${firstChange.item.name.toLowerCase()}.`
     : wet ? `Possibili precipitazioni intorno alle ${time(wet.at, tz)}.` : 'La stessa combinazione va bene per le ore all’aperto.';
-  return { outfit: { worn, packed }, changes, cases, reason };
+  return { outfit: { worn, packed }, changes, cases, reason, personalReason };
 }

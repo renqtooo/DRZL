@@ -96,11 +96,12 @@ export function Reveal({ children }: { children: ReactNode }) {
 export function Panel({ children }: { children: ReactNode }) {
   return <View style={layout.section}>{children}</View>
 }
-export function HoldToDepart({ onConfirm }: { onConfirm: () => void }) {
+export function HoldToDepart({ onConfirm, onShortPress }: { onConfirm: () => void; onShortPress: () => void }) {
   const { colors } = useDesign()
   const progress = useRef(new Animated.Value(0)).current
   const animation = useRef<Animated.CompositeAnimation | null>(null)
   const holding = useRef(false)
+  const confirmed = useRef(false)
   useEffect(
     () => () => {
       holding.current = false
@@ -109,6 +110,7 @@ export function HoldToDepart({ onConfirm }: { onConfirm: () => void }) {
     []
   )
   function start() {
+    confirmed.current = false
     holding.current = true
     animation.current?.stop()
     progress.setValue(0)
@@ -116,6 +118,7 @@ export function HoldToDepart({ onConfirm }: { onConfirm: () => void }) {
     animation.current.start(({ finished }) => {
       if (finished && holding.current) {
         holding.current = false
+        confirmed.current = true
         onConfirm()
       }
     })
@@ -129,9 +132,13 @@ export function HoldToDepart({ onConfirm }: { onConfirm: () => void }) {
     <Pressable
       onPressIn={start}
       onPressOut={cancel}
+      onPress={() => {
+        if (!confirmed.current) onShortPress()
+        confirmed.current = false
+      }}
       accessibilityRole='button'
       accessibilityLabel='Esco così'
-      accessibilityHint='Tieni premuto per due secondi per iniziare l’uscita'
+      accessibilityHint='Tieni premuto per iniziare l’uscita'
       style={{
         minHeight: space.touch + space.xs,
         borderRadius: radius.full,
@@ -162,7 +169,7 @@ export function HoldToDepart({ onConfirm }: { onConfirm: () => void }) {
     </Pressable>
   )
 }
-export function Sheet({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
+export function Sheet({ title, children, close }: { title: string; children: ReactNode; close?: () => void }) {
   const { colors, animation } = useDesign()
   const { height, width } = useWindowDimensions()
   const insets = useSafeAreaInsets()
@@ -180,6 +187,7 @@ export function Sheet({ title, children, close }: { title: string; children: Rea
     }
   }, [])
   const wide = width >= 600
+  const backdrop = [StyleSheet.absoluteFill, { backgroundColor: colors.backdrop }]
   return (
     <Modal
       animationType={animation.scale ? 'fade' : 'none'}
@@ -192,11 +200,11 @@ export function Sheet({ title, children, close }: { title: string; children: Rea
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={{ flex: 1, alignItems: 'center', justifyContent: wide ? 'center' : 'flex-end' }}
       >
-        <Pressable
-          onPress={close}
-          accessibilityLabel='Chiudi pannello'
-          style={[StyleSheet.absoluteFill, { backgroundColor: colors.backdrop }]}
-        />
+        {close ? (
+          <Pressable onPress={close} accessibilityLabel='Chiudi pannello' style={backdrop} />
+        ) : (
+          <View style={backdrop} />
+        )}
         <View
           accessibilityViewIsModal
           style={{
@@ -212,11 +220,11 @@ export function Sheet({ title, children, close }: { title: string; children: Rea
             paddingBottom: Math.max(insets.bottom, space.xxl)
           }}
         >
-          <View style={layout.between}>
+          <View style={[layout.between, !close && { minHeight: space.touch }]}>
             <Text accessibilityRole='header' variant='titleLarge' style={layout.title}>
               {title}
             </Text>
-            <IconButton icon='close' accessibilityLabel='Chiudi' onPress={close} />
+            {close && <IconButton icon='close' accessibilityLabel='Chiudi' onPress={close} />}
           </View>
           <ScrollView
             keyboardShouldPersistTaps='handled'

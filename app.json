@@ -3,12 +3,12 @@
     "name": "DRZL",
     "slug": "drzl",
     "icon": "./assets/logo.png",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "android": {
       "package": "it.drzl.meteo",
-      "versionCode": 1000003
+      "versionCode": 1000004
     },
     "ios": {
       "bundleIdentifier": "it.drzl.meteo"

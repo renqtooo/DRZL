@@ -43,7 +43,9 @@ export type Rating = {
   at?: number
   detail?: 'bust' | 'legs' | 'feet' | 'wind' | 'rain'
 }
-export type Advice = { outfit: Outfit; changes: Change[]; cases: string[]; reason: string }
+export type Advice = { outfit: Outfit; changes: Change[]; cases: string[]; reason: string; personalReason?: string }
+export type HomePlan = { duration: number; activity: Activity; trip?: number; outdoor?: OutdoorSchedule }
+export type PlanPreset = HomePlan & { id: string; name: string; stopAfter?: number }
 export type Outing = {
   id: string
   plan: Plan
@@ -65,7 +67,8 @@ export type Journal = {
   custom: Garment[]
   hidden: string[]
   removed?: string[]
-  homePlan?: { duration: number; activity: Activity; trip?: number; outdoor?: OutdoorSchedule }
+  homePlan?: HomePlan & { presetId?: string }
+  presets?: PlanPreset[]
   place: Place
   locationMode?: 'automatic' | 'manual'
   sensitivity: number
@@ -181,6 +184,10 @@ export function parseJournal(raw: unknown): Journal {
     value.intervals.every(i => i && minutes(i.offset) && minutes(i.minutes) && i.minutes > 0 &&
       (i.activity === 'walking' || i.activity === 'still'))
   )
+  const homePlan = (p: HomePlan) => p &&
+    minutes(p.duration) && p.duration > 0 && Object.hasOwn(activityNames, p.activity) &&
+    (p.trip === undefined || (minutes(p.trip) && p.trip <= (23 * 60 + 55) / 2)) &&
+    schedule(p.outdoor)
 
   if (
     j?.schema !== 1 ||
@@ -194,15 +201,13 @@ export function parseJournal(raw: unknown): Journal {
     (j.removed !== undefined &&
       (!Array.isArray(j.removed) ||
         !j.removed.every((id) => typeof id === 'string' && (id === 'wind' || catalogue.some((g) => g.id === id))))) ||
-    (j.homePlan !== undefined &&
-      (!j.homePlan ||
-        !number(j.homePlan.duration) ||
-        j.homePlan.duration <= 0 ||
-        j.homePlan.duration > 48 * 60 ||
-        !Object.hasOwn(activityNames, j.homePlan.activity))) ||
-    (j.homePlan?.trip !== undefined &&
-      (!number(j.homePlan.trip) || j.homePlan.trip < 0 || j.homePlan.trip > (23 * 60 + 55) / 2)) ||
-    !schedule(j.homePlan?.outdoor) ||
+    (j.homePlan !== undefined && !homePlan(j.homePlan)) ||
+    (j.homePlan?.presetId !== undefined && typeof j.homePlan.presetId !== 'string') ||
+    (j.presets !== undefined && (!Array.isArray(j.presets) || !j.presets.every(p =>
+      homePlan(p) && typeof p.id === 'string' && typeof p.name === 'string' && p.name.trim().length > 0 &&
+      (p.stopAfter === undefined || (minutes(p.stopAfter) && p.stopAfter > 0 && p.stopAfter < p.duration)) &&
+      (p.activity !== 'inside' || outdoorFits(outdoorSchedule(p.trip ?? 0, p.outdoor), p.duration))
+    ))) ||
     ![-1, 0, 1].includes(j.sensitivity) ||
     typeof j.reminders !== 'boolean' ||
     (j.reminderPromptSeen !== undefined && typeof j.reminderPromptSeen !== 'boolean') ||
@@ -240,7 +245,8 @@ export function parseJournal(raw: unknown): Journal {
             Array.isArray(o.advice.changes) &&
             o.advice.changes.every(change) &&
             Array.isArray(o.advice.cases) &&
-            typeof o.advice.reason === 'string'))
+            typeof o.advice.reason === 'string' &&
+            (o.advice.personalReason === undefined || typeof o.advice.personalReason === 'string')))
     )
   ) {
     throw new Error('Il file non contiene un diario DRZL valido.')

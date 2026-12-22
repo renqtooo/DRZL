@@ -15,7 +15,8 @@ import {
   PaperProvider,
   Snackbar,
   Switch,
-  Text
+  Text,
+  TextInput
 } from 'react-native-paper'
 import { randomUUID } from 'expo-crypto'
 import {
@@ -60,14 +61,25 @@ import {
   type Phase,
   type Place,
   type Plan,
+  type PlanPreset,
   type Rating,
   type Weather
 } from './model'
+
+function presetDuration(duration: number) {
+  const total = Math.round(duration)
+  const hours = Math.floor(total / 60)
+  const remaining = total % 60
+  if (!hours) return `${total} min`
+  if (remaining) return `${hours}h ${remaining} min`
+  return hours === 1 ? '1 ora' : `${hours} ore`
+}
 
 type Dialog =
   | 'city'
   | 'settings'
   | 'plan'
+  | 'presets'
   | 'outfit'
   | 'history'
   | 'why'
@@ -181,6 +193,8 @@ function AppContent() {
   const planningProgress = useRef(new Animated.Value(0)).current
   const togglePlanning = () => setPlanningOpen((open) => !open)
   const [draftRating, setDraftRating] = useState<Rating>()
+  const [layerAfterRating, setLayerAfterRating] = useState<Rating>()
+  const [presetName, setPresetName] = useState('')
   const [firstSensation, setFirstSensation] = useState<Comfort>('hot')
   const [lastSensation, setLastSensation] = useState<Comfort>('cold')
   const [heroHeight, setHeroHeight] = useState(0)
@@ -195,14 +209,19 @@ function AppContent() {
     setTrip(journal.homePlan?.trip ?? 0)
     setOutdoor(journal.homePlan?.outdoor)
   }, [ready, journal.homePlan])
-  function rememberHomePlan(nextDuration: number, nextActivity: Activity, route: Pick<Plan, 'trip' | 'outdoor'> = { trip, outdoor }) {
+  function rememberHomePlan(
+    nextDuration: number,
+    nextActivity: Activity,
+    route: Pick<Plan, 'trip' | 'outdoor'> = { trip, outdoor },
+    presetId: string | null | undefined = journal.homePlan?.presetId
+  ) {
     setDuration(nextDuration)
     setActivity(nextActivity)
     setTrip(route.trip)
     setOutdoor(route.outdoor)
     edit((j) => ({
       ...j,
-      homePlan: { duration: nextDuration, activity: nextActivity, trip: route.trip, outdoor: route.outdoor }
+      homePlan: { duration: nextDuration, activity: nextActivity, trip: route.trip, outdoor: route.outdoor, presetId: presetId ?? undefined }
     }))
   }
   useEffect(() => {
@@ -230,6 +249,8 @@ function AppContent() {
   )
   const start = startTime ?? now
   const end = start + duration * minute
+  const presets = journal.presets ?? []
+  const appliedPreset = presets.find(preset => preset.id === journal.homePlan?.presetId)
   const active = journal.outings.find((o) => o.status === 'active')
   const planned = journal.outings.find((o) => o.status === 'planned')
   const selected = journal.outings.find((o) => o.id === selectedId)
@@ -298,6 +319,8 @@ function AppContent() {
   const close = () => {
     setDialog(undefined)
     setDraftRating(undefined)
+    setLayerAfterRating(undefined)
+    setPresetName('')
     setPastPlan(undefined)
     setLaterPlan(undefined)
     setUseSavedLook(false)
@@ -398,9 +421,35 @@ function AppContent() {
     rememberHomePlan(nextDuration, activity)
     setStopAt(undefined)
   }
+  function savePreset() {
+    const name = presetName.trim()
+    if (!name) return
+    const preset: PlanPreset = {
+      id: randomUUID(), name, duration, activity, trip, outdoor,
+      stopAfter: stopAt && stopAt > start && stopAt < end ? (stopAt - start) / minute : undefined
+    }
+    edit(j => ({
+      ...j,
+      presets: [...(j.presets ?? []), preset],
+      homePlan: { duration, activity, trip, outdoor, presetId: preset.id }
+    }))
+    setPresetName('')
+  }
+  function applyPreset(preset: PlanPreset) {
+    const at = Date.now()
+    const departure = startTime ?? at
+    setNow(at)
+    setShowPlan(false)
+    rememberHomePlan(preset.duration, preset.activity, { trip: preset.trip ?? 0, outdoor: preset.outdoor }, preset.id)
+    setStopAt(preset.stopAfter === undefined ? undefined : departure + preset.stopAfter * minute)
+    close()
+  }
   function begin(outfit: Outfit, backfill = pastPlan, fromSaved?: Outing) {
     const at = Date.now()
-    const value = backfill ?? { ...plan, start: future ? start : at, end: future ? end : at + duration * minute }
+    const value = backfill ?? (future ? plan : {
+      ...plan, start: at, end: at + duration * minute,
+      stopAt: plan.stopAt && plan.stopAt > start && plan.stopAt < end ? at + plan.stopAt - start : undefined
+    })
     const isPlanned = !backfill && future
     const firstDeparture =
       !backfill &&
@@ -561,9 +610,21 @@ function AppContent() {
         >
           <View style={[layout.between, { padding: space.lg }]}>
             <Icon source='clock-outline' size={20} color={colors.primary} />
-            <Text variant='labelLarge' style={layout.grow}>
-              {future ? planSummary(plan) : `Ora – ${time(end, currentPlace.timezone)}`}
-            </Text>
+            <View style={[layout.grow, layout.row, { gap: space.xs }]}>
+              <Text variant='labelLarge' style={{ flexShrink: 1 }}>
+                {future ? planSummary(plan) : `Ora – ${time(end, currentPlace.timezone)}`}
+              </Text>
+              {appliedPreset && (
+                <View style={[layout.grow, { flexDirection: 'row', alignItems: 'center', minWidth: space.lg }]}>
+                  <Text variant='labelLarge'>(</Text>
+                  <Text variant='labelLarge' style={{ flexShrink: 1, minWidth: 0 }}
+                    numberOfLines={1} ellipsizeMode='tail'>
+                    {appliedPreset.name}
+                  </Text>
+                  <Text variant='labelLarge'>)</Text>
+                </View>
+              )}
+            </View>
             <Icon source={activityIcons[activity]} size={20} color={colors.primary} />
             <Text variant='labelLarge'>{activityNames[activity]}</Text>
             <Icon source='chevron-down' size={20} color={colors.onSurfaceVariant} />
@@ -576,10 +637,10 @@ function AppContent() {
             accessibilityLabel='Comprimi piano'
             accessibilityState={{ expanded: true }}
             onPress={togglePlanning}
-            style={{ flex: 1, minHeight: space.touch, justifyContent: 'center', borderRadius: radius.md }}
+            style={{ ...layout.grow, minHeight: space.touch, justifyContent: 'center', borderRadius: radius.md }}
           >
-            <Text variant='titleLarge' style={layout.title}>
-              La tua uscita
+            <Text variant='titleLarge' style={layout.title} numberOfLines={1} ellipsizeMode='tail'>
+              {appliedPreset?.name ?? 'La tua uscita'}
             </Text>
           </TouchableRipple>
           <View style={layout.row}>
@@ -603,6 +664,9 @@ function AppContent() {
           onLayout={(event) => setPlanningHeight(Math.ceil(event.nativeEvent.layout.height))}
           style={[layout.section, { position: 'absolute', top: 0, left: 0, right: 0, padding: space.lg }]}
         >
+          <Button mode='contained-tonal' icon='bookmark-outline' onPress={() => setDialog('presets')}>
+            Presets
+          </Button>
           <View style={layout.between}>
             <Text variant='labelLarge'>Partenza</Text>
             <Text variant='labelMedium'>{future ? planSummary(plan) : 'Adesso'}</Text>
@@ -745,11 +809,9 @@ function AppContent() {
                 <Text variant='bodyMedium' style={{ color: colors.onTertiaryContainer }}>
                   {advice.reason}
                 </Text>
-                {advice.cases.length > 0 && (
-                  <Text variant='labelSmall' style={{ color: colors.onTertiaryContainer }}>
-                    {advice.cases.length === 1 ? '1 uscita simile' : `${advice.cases.length} uscite simili`}
-                  </Text>
-                )}
+                <Text variant='bodySmall' style={{ color: colors.onTertiaryContainer }}>
+                  {advice.personalReason ?? 'Consiglio basato sul meteo'}
+                </Text>
               </View>
               <Icon source='chevron-right' size={20} color={colors.tertiary} />
             </View>
@@ -765,7 +827,8 @@ function AppContent() {
                 Salva piano
               </Button>
             ) : (
-              <HoldToDepart onConfirm={() => begin(advice.outfit, undefined, showPlan ? planned : undefined)} />
+              <HoldToDepart onShortPress={() => setMessage('Tieni premuto per partire.')}
+                onConfirm={() => begin(advice.outfit, undefined, showPlan ? planned : undefined)} />
             ))}
         </>
       ) : (
@@ -803,11 +866,13 @@ function AppContent() {
         <>
           <Text variant='labelLarge'>Come va adesso?</Text>
           {ratingButtons((comfort) => {
+            const rating: Rating = { comfort, at: Date.now(), phase: 'all' }
             patchOuting(active.id, (o) => ({
               ...o,
-              ratings: [...o.ratings, { comfort, at: Date.now(), phase: 'all' }]
+              ratings: [...o.ratings, rating]
             }))
-            setMessage('Sensazione registrata')
+            setLayerAfterRating(rating)
+            setDialog('change')
           })}
         </>
       )}
@@ -859,7 +924,7 @@ function AppContent() {
             devicePlace.cancel()
             edit((j) => ({ ...j, place: planned.plan.place, locationMode: j.locationMode ?? (automaticLocation ? 'automatic' : 'manual') }))
             setStart(undefined)
-            rememberHomePlan((planned.plan.end - planned.plan.start) / minute, planned.plan.activity, planned.plan)
+            rememberHomePlan((planned.plan.end - planned.plan.start) / minute, planned.plan.activity, planned.plan, null)
             setStopAt(planned.plan.stopAt ? Date.now() + planned.plan.stopAt - planned.plan.start : undefined)
             setShowPlan(true)
             reload()
@@ -953,7 +1018,7 @@ function AppContent() {
                 style={{
                   position: 'absolute',
                   left: 56,
-                  right: releaseUpdate ? 112 : 56,
+                  right: releaseUpdate ? 2 * space.touch + space.sm : 56,
                   top: 0,
                   bottom: 0,
                   alignItems: 'center',
@@ -987,16 +1052,22 @@ function AppContent() {
                 </View>
               </View>
             )}
-            <View style={layout.row}>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               {releaseUpdate && (
                 <IconButton
                   icon='download-circle-outline'
-                  iconColor={colors.primary}
+                  iconColor={colors.success}
+                  style={{ marginHorizontal: 0, width: space.touch, height: space.touch }}
                   accessibilityLabel={`Aggiornamento ${releaseUpdate.version} disponibile`}
                   onPress={() => setDialog('update')}
                 />
               )}
-              <IconButton icon='cog-outline' accessibilityLabel='Impostazioni' onPress={() => setDialog('settings')} />
+              <IconButton
+                icon='cog-outline'
+                style={releaseUpdate ? { marginHorizontal: 0, width: space.touch, height: space.touch } : undefined}
+                accessibilityLabel='Impostazioni'
+                onPress={() => setDialog('settings')}
+              />
             </View>
           </View>
         </View>
@@ -1202,7 +1273,8 @@ function AppContent() {
                     Salva piano
                   </Button>
                 ) : (
-                  <HoldToDepart onConfirm={() => begin(advice!.outfit, undefined, showPlan ? planned : undefined)} />
+                  <HoldToDepart onShortPress={() => setMessage('Tieni premuto per partire.')}
+                    onConfirm={() => begin(advice!.outfit, undefined, showPlan ? planned : undefined)} />
                 )}
               </View>
             )}
@@ -1291,6 +1363,49 @@ function AppContent() {
           }}
         />
       )}
+      {dialog === 'presets' && (
+        <Sheet title='Preset uscita' close={close}>
+          {presets.length > 0 && (
+            <View>
+              {presets.map((preset, index) => {
+                const route = outdoorSchedule(preset.trip ?? 0, preset.outdoor)
+                const summary = [activityNames[preset.activity], presetDuration(preset.duration)]
+                if (preset.activity === 'inside') {
+                  summary.push(`Andata ${presetDuration(route.outbound)} · Ritorno ${presetDuration(route.inbound)}`)
+                  if (route.intervals.length) summary.push(`Momenti all’aperto: ${route.intervals.length}`)
+                }
+                return (
+                  <View key={preset.id}>
+                    {index > 0 && <Divider style={{ backgroundColor: colors.outlineVariant }} />}
+                    <View style={layout.between}>
+                      <List.Item
+                        style={layout.grow}
+                        title={preset.name}
+                        description={summary.join(' · ')}
+                        descriptionNumberOfLines={3}
+                        onPress={() => applyPreset(preset)}
+                      />
+                      <IconButton icon='delete-outline' accessibilityLabel={`Elimina preset ${preset.name}`}
+                        onPress={() => edit(j => ({
+                          ...j,
+                          presets: j.presets?.filter(p => p.id !== preset.id),
+                          homePlan: j.homePlan?.presetId === preset.id
+                            ? { ...j.homePlan, presetId: undefined }
+                            : j.homePlan
+                        }))} />
+                    </View>
+                  </View>
+                )
+              })}
+            </View>
+          )}
+          <TextInput mode='outlined' label='Nome del preset' accessibilityLabel='Nome del preset'
+            value={presetName} onChangeText={setPresetName} maxLength={60} />
+          <Button mode='contained-tonal' icon='bookmark-plus-outline' disabled={!presetName.trim()} onPress={savePreset}>
+            Salva il piano attuale come preset
+          </Button>
+        </Sheet>
+      )}
       {dialog === 'extend' && active && (
         <PlanForm
           original={active.plan}
@@ -1363,6 +1478,7 @@ function AppContent() {
       {dialog === 'why' && advice && (
         <Sheet title='Perché questo consiglio' close={close}>
           <Text>{advice.reason}</Text>
+          {advice.personalReason && <Text>{advice.personalReason}</Text>}
           {advice.changes.slice(0, 7).map((change, i) => (
             <Text key={i}>
               {time(change.at, currentPlace.timezone)} · {change.wear ? 'Metti' : 'Togli'}{' '}
@@ -1389,7 +1505,7 @@ function AppContent() {
         </Sheet>
       )}
       {dialog === 'change' && active && (
-        <Sheet title='Cambia uno strato' close={close}>
+        <Sheet title={layerAfterRating ? 'Voto salvato. Cambi uno strato?' : 'Cambia uno strato'} close={close}>
           {[
             ...new Map(
               [...active.outfit.worn, ...active.outfit.packed, ...active.changes.map((c) => c.item)].map((g) => [
@@ -1405,22 +1521,29 @@ function AppContent() {
                 mode='contained-tonal'
                 icon={worn ? 'minus' : 'plus'}
                 onPress={() => {
-                  const at = Date.now()
+                  const at = Math.max(Date.now(), (layerAfterRating?.at ?? 0) + 1)
                   setNow(at)
                   patchOuting(active.id, (o) => ({ ...o, changes: [...o.changes, { item, at, wear: !worn }] }))
                   close()
+                  setMessage('Cambio strato salvato')
                 }}
               >
                 {worn ? 'Tolgo' : 'Metto'} {item.name.toLowerCase()}
               </Button>
             )
           })}
+          {layerAfterRating && <Button onPress={close}>Nessun cambio</Button>}
         </Sheet>
       )}
       {dialog === 'return' && (
         <Sheet title={draftRating ? 'Valutazione salvata' : 'Com’è andata?'} close={close}>
           {!draftRating ? (
             <>
+              {active?.ratings.length ? (
+                <Button mode='contained-tonal' icon='check' onPress={() => finish()}>
+                  Concludi con i voti registrati
+                </Button>
+              ) : null}
               {ratingButtons((comfort) => finish({ phase: 'all', comfort }))}
               <Button
                 onPress={() => {
@@ -1430,7 +1553,7 @@ function AppContent() {
               >
                 È cambiato durante l’uscita
               </Button>
-              <Button onPress={() => finish()}>Valuto più tardi</Button>
+              {!active?.ratings.length && <Button onPress={() => finish()}>Valuto più tardi</Button>}
             </>
           ) : (
             selected && (
@@ -1734,7 +1857,7 @@ function AppContent() {
         </Sheet>
       )}
       {dialog === 'update' && releaseUpdate && (
-        <Sheet title={`DRZL ${releaseUpdate.version} disponibile`} close={close}>
+        <Sheet title={`DRZL ${releaseUpdate.version} disponibile`}>
           <Text>
             È disponibile una nuova versione. Scarica l’APK da GitHub e, al termine, apri il file scaricato per
             installare l’aggiornamento.
@@ -1803,7 +1926,7 @@ function AppContent() {
               void exportFile(JSON.stringify(journal, null, 2)).catch(() => setMessage('Esportazione non riuscita.'))
             }
           >
-            Esporta storico
+            Backup del diario
           </Button>
           <Button
             icon='import'
