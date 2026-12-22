@@ -3,23 +3,28 @@
     "name": "DRZL",
     "slug": "drzl",
     "icon": "./assets/logo.png",
-    "version": "1.0.4",
+    "version": "1.0.5",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "android": {
       "package": "it.drzl.meteo",
-      "versionCode": 1000004
+      "versionCode": 1000005
     },
     "ios": {
       "bundleIdentifier": "it.drzl.meteo"
+    },
+    "locales": {
+      "en": "./locales/en.json",
+      "it": "./locales/it.json"
     },
     "plugins": [
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "DRZL usa la tua posizione per trovare il meteo della zona."
+          "locationWhenInUsePermission": "DRZL uses your location to find the local forecast."
         }
       ],
+      ["expo-localization", { "supportedLocales": ["en", "it"] }],
       "expo-notifications",
       "expo-sqlite",
       "expo-status-bar",

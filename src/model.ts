@@ -1,3 +1,4 @@
+import { formatLocale, t } from './language'
 export type Place = { name: string; detail?: string; latitude: number; longitude: number; timezone: string }
 export type Hour = {
   day?: boolean
@@ -130,31 +131,40 @@ export const catalogue: Garment[] = [
 ]
 
 export function time(at: number, zone: string) {
-  return new Intl.DateTimeFormat('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: zone }).format(at)
+  return new Intl.DateTimeFormat(formatLocale(), { hour: '2-digit', minute: '2-digit', timeZone: zone, hourCycle: 'h23' }).format(at)
 }
 export function date(at: number, zone: string) {
-  return new Intl.DateTimeFormat('it-IT', { weekday: 'short', day: 'numeric', month: 'short', timeZone: zone }).format(
+  return new Intl.DateTimeFormat(formatLocale(), { weekday: 'short', day: 'numeric', month: 'short', timeZone: zone }).format(
     at
   )
+}
+const catalogueNames = new Map(catalogue.map(item => [item.id, item.name]))
+
+export function garmentName(item: Garment) {
+  return catalogueNames.get(item.id) === item.name ? t(item.name) : item.name
+}
+
+export function placeName(place: Place) {
+  return place.name === rome.name || place.name === 'La mia zona' ? t(place.name) : place.name
 }
 export function weatherLabel(
   code: number,
   day = true
 ): { label: string; icon: string; kind: 'sun' | 'cloud' | 'rain' | 'snow' | 'night' } {
-  if ([71, 73, 75, 77, 85, 86].includes(code)) return { label: 'Neve', icon: 'weather-snowy', kind: 'snow' }
-  if (code >= 95) return { label: 'Temporale', icon: 'weather-lightning-rainy', kind: 'rain' }
-  if (code >= 51) return { label: code < 60 ? 'Pioviggine' : 'Pioggia', icon: 'weather-rainy', kind: 'rain' }
-  if (code >= 45) return { label: 'Nebbia', icon: 'weather-fog', kind: 'cloud' }
-  if (code >= 3) return { label: 'Coperto', icon: 'weather-cloudy', kind: 'cloud' }
+  if ([71, 73, 75, 77, 85, 86].includes(code)) return { label: t("Neve"), icon: 'weather-snowy', kind: 'snow' }
+  if (code >= 95) return { label: t("Temporale"), icon: 'weather-lightning-rainy', kind: 'rain' }
+  if (code >= 51) return { label: code < 60 ? t("Pioviggine") : t("Pioggia"), icon: 'weather-rainy', kind: 'rain' }
+  if (code >= 45) return { label: t("Nebbia"), icon: 'weather-fog', kind: 'cloud' }
+  if (code >= 3) return { label: t("Coperto"), icon: 'weather-cloudy', kind: 'cloud' }
   if (!day)
     return {
-      label: code === 0 ? 'Sereno' : 'Poco nuvoloso',
+      label: code === 0 ? t("Sereno") : t("Poco nuvoloso"),
       icon: code === 0 ? 'weather-night' : 'weather-night-partly-cloudy',
       kind: 'night'
     }
   return code === 0
-    ? { label: 'Sereno', icon: 'weather-sunny', kind: 'sun' }
-    : { label: 'Poco nuvoloso', icon: 'weather-partly-cloudy', kind: 'cloud' }
+    ? { label: t("Sereno"), icon: 'weather-sunny', kind: 'sun' }
+    : { label: t("Poco nuvoloso"), icon: 'weather-partly-cloudy', kind: 'cloud' }
 }
 
 export function parseJournal(raw: unknown): Journal {
@@ -249,7 +259,7 @@ export function parseJournal(raw: unknown): Journal {
             (o.advice.personalReason === undefined || typeof o.advice.personalReason === 'string')))
     )
   ) {
-    throw new Error('Il file non contiene un diario DRZL valido.')
+    throw new Error(t("Il file non contiene un diario DRZL valido."))
   }
   return j
 }

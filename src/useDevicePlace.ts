@@ -28,14 +28,14 @@ export function useDevicePlace(enabled: boolean, update: (place: Place) => void)
       }
       if (id !== request.current) return false;
       if (!permission.granted) {
-        setLocationError('Consenti la posizione nelle impostazioni oppure cerca una città.');
+        setLocationError("Consenti la posizione nelle impostazioni oppure cerca una città.");
         return false;
       }
 
       const position = await Promise.race([
         Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
         new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error('Posizione non disponibile. Riprova oppure scegli una città.')), 12000);
+          timer = setTimeout(() => reject(new Error('Location request timed out')), 12000);
         }),
       ]);
       if (id !== request.current) return false;
@@ -57,7 +57,7 @@ export function useDevicePlace(enabled: boolean, update: (place: Place) => void)
       });
       return true;
     } catch {
-      if (id === request.current) setLocationError('Posizione non disponibile. Riprova oppure scegli una città.');
+      if (id === request.current) setLocationError("Posizione non disponibile. Riprova oppure scegli una città.");
       return false;
     } finally {
       clearTimeout(timer);

@@ -1,65 +1,35 @@
 # DRZL
 
-App meteo personale in italiano, realizzata con Expo, React Native e React Native Paper (Material 3). La città selezionata determina previsioni, fuso orario e palette. Il motore dei consigli usa le ore in cui starai all’aperto, i capi disponibili e le tue valutazioni precedenti.
+**Know what to wear before you head out.** DRZL (Drizzle) pairs your local forecast with the clothes you own and how you felt on similar outings. It suggests what to wear now, what to pack, and when you might need a layer.
 
-## Avvio
+<a href="README.it.md"><kbd>🇮🇹 Leggi in italiano</kbd></a> · <a href="https://github.com/renqtooo/drzl/releases/latest"><kbd>Download for Android</kbd></a>
 
-Servono Node.js 22.13 o successivo compatibile con Expo SDK 56, e npm.
+<p align="center">
+  <img src="docs/screenshots/today-en.png" width="250" alt="The Today screen with the local forecast, a recommended outfit, and a layer to pack">
+  <img src="docs/screenshots/history-en.png" width="250" alt="The History screen showing a comfort pattern from five sample outings">
+</p>
 
-```powershell
-npm ci
-npm start
-```
+## How it works
 
-Scansiona il QR con Expo Go compatibile con SDK 56. Puoi avviare anche con `npm run android` o `npm run ios` se hai il relativo emulatore o simulatore. Per una prova da browser usa `npm run web`.
+1. **Plan your outing.** Use your location or pick a city. Set the activity and return time, or load a reusable preset and adjust it before leaving. For indoor plans, you can enter separate outdoor legs for the trip there, the way back, and breaks in between.
+2. **Choose what to wear and pack.** Review the outfit, adjust it to match your wardrobe, then press and hold **Head out** to start. While out, you can record a layer change, update your return time, or log how you feel.
+3. **Rate how it went.** Choose **Cold**, **Comfortable**, or **Hot**. A quick rating is saved before you log any layer change. When you get back, you can close the outing with the ratings you already gave.
 
-L’app nativa usa Expo SQLite per il diario e per la cache delle previsioni. L’anteprima nel browser usa la memoria locale del browser. I promemoria al rientro sono notifiche locali su Android e iOS e si attivano dalle impostazioni. Per provare l’installazione autonoma su Android, il profilo EAS `preview` produce un APK direttamente installabile. [Documentazione Expo APK](https://docs.expo.dev/build-reference/apk/)
+DRZL compares past ratings under similar conditions, considering activity, feels-like temperature, wind, rain, and the clothes you wore. It starts with weather-based advice. In **History → What I’ve learned**, patterns appear once there are at least three comparable outings. Each observation shows the number of outings behind it.
 
-L’APK Android installato controlla la release GitHub più recente al massimo una volta al giorno, all’avvio. Se è disponibile un APK più recente, mostra un avviso e mantiene l’icona di download accanto alle impostazioni anche dopo “Più tardi”. Il download si apre nel browser; al termine bisogna aprire l’APK scaricato e confermare l’installazione di Android. Il controllo è disattivato in Expo Go e nel browser web.
 
-## Uso quotidiano
+## Android installation and updates
 
-1. Consenti la posizione per vedere il meteo della tua zona. Tocca la città nella scheda meteo per sceglierne una manualmente o riattivare la posizione automatica. Se la posizione non è disponibile, DRZL mostra l’ultima zona salvata oppure Roma al primo avvio.
-2. Tocca la riga sotto il meteo per scegliere durata e attività. Con **Al chiuso**, inserisci i minuti di andata e ritorno separatamente. Usa **Aggiungi momento all’aperto** per una pausa o un tragitto intermedio. Puoi correggere queste fasce anche durante l’uscita, con **Rientro e tragitti**, o dopo, in **Storico → Correggi orari**.
-3. Premi **Esco così** per confermare il consiglio, oppure modifica **Indosso** e **Porto**. Durante l’uscita puoi segnare come stai, registrare un cambio di capo o prolungare il rientro.
-4. Premi **Sono rientrato** e scegli **Freddo**, **Bene** o **Caldo**. Se vuoi, indica la fase o conferma cosa hai usato. Da **Storico** puoi completare, correggere ed eliminare valutazioni.
-5. In **Guardaroba** aggiungi capi personali o nascondi quelli che non usi. Esporta una copia del diario da **Impostazioni** prima di cambiare telefono. L’importazione sostituisce il diario locale dopo conferma.
+Download the `DRZL-vX.Y.Z.apk` asset from the [latest GitHub release](https://github.com/renqtooo/drzl/releases/latest) and open it on Android. The installed app checks for the latest release on startup and when you return to it. When a newer version is available, use **Download update**, then open the downloaded APK to install it.
 
-## Aspetto
+## Privacy and offline use
 
-In **Impostazioni → Aspetto** scegli **Sistema**, **Chiaro** o **Scuro**. La preferenza resta sul dispositivo. Il paesaggio e gli accenti dell’interfaccia seguono il meteo attuale della città anche se programmi un’uscita per domani.
+The diary, wardrobe, presets, and ratings are stored on your device. The native app uses **Expo SQLite**. [Open-Meteo](https://open-meteo.com/) provides weather and city search. Forecast requests use rounded coordinates.
 
-Le varianti Material 3, la tipografia DM Sans e le misure comuni sono in [theme.ts](src/theme.ts). I componenti condivisi sono in [ui.tsx](src/ui.tsx) e le illustrazioni in [illustrations.tsx](src/illustrations.tsx). Le regole di progetto per le modifiche alla UI si trovano nella [skill Material](.agents/skills/material-mobile-design/SKILL.md).
+You can log outings, browse your diary, and see cached forecasts offline. In **Settings → Back up diary**, you can export a JSON copy, including an outing in progress. Importing a backup replaces the local diary after confirmation.
 
-Open-Meteo è l’unico servizio esterno necessario e fornisce i dati gratuitamente per uso non commerciale entro i limiti del piano. Le richieste meteo usano coordinate arrotondate. Il diario, il guardaroba e le valutazioni restano sul dispositivo. Senza connessione puoi usare lo storico, registrare nuovi dati e consultare le previsioni precedentemente salvate. [Condizioni di Open-Meteo](https://open-meteo.com/en/terms)
+## Supported languages
+You can switch language anytime in **Settings → Language**.
 
-## Verifiche
-
-### Release Android
-
-Il tag `vMAJOR.MINOR.PATCH` avvia la compilazione. Aggiorna la versione in `app.json`, `package.json` e `package-lock.json`. Imposta `android.versionCode` a `MAJOR * 1000000 + MINOR * 1000 + PATCH`. Il workflow verifica versione, nome e firma dell’APK prima di pubblicare l’APK e il checksum su GitHub.
-
-La release è firmata con una keystore di produzione. Crea la keystore una sola volta e conservala al sicuro: senza la stessa chiave Android non accetta aggiornamenti sopra l’app installata.
-
-```powershell
-keytool -genkeypair -v -keystore drzl-release.keystore -alias drzl -keyalg RSA -keysize 2048 -validity 10000
-[Convert]::ToBase64String([IO.File]::ReadAllBytes("drzl-release.keystore")) > drzl-release.base64
-```
-
-Aggiungi i GitHub Actions secrets nel repository:
-
-- `ANDROID_KEYSTORE_BASE64`: contenuto del file `drzl-release.base64` (una sola riga)
-- `ANDROID_KEYSTORE_PASSWORD`: password della keystore
-- `ANDROID_KEY_ALIAS`: alias scelto, per esempio `drzl`
-- `ANDROID_KEY_PASSWORD`: password della chiave (di solito uguale alla precedente)
-
-Il plugin [withAndroidReleaseSigning.js](plugins/withAndroidReleaseSigning.js) modifica `android/app/build.gradle` durante `expo prebuild` e usa la keystore per `buildTypes.release`. Il workflow decodifica la keystore in un file temporaneo, controlla che l’APK non sia firmato con la chiave di debug e pubblica APK e checksum.
-
-Nota: l’APK 1.0.0 pubblicato in precedenza era firmato con la chiave di debug. Per passare alla firma di produzione va disinstallato una volta dal telefono e reinstallato.
-
-```powershell
-npm run typecheck
-npm run build
-```
-
-Il [piano iniziale](PIANO.md) descrive il flusso di prodotto e il metodo di confronto. L’implementazione segue la successiva scelta di archiviare il diario in SQLite sul dispositivo.
+- 🇬🇧 English
+- 🇮🇹 Italiano

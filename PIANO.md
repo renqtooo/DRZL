@@ -206,3 +206,5 @@ Tre sezioni principali. **Oggi** cambia in base allo stato dell’uscita. **Stor
 7. Elimini un voto sbagliato. La raccomandazione successiva e il conteggio dei casi simili si aggiornano.
 
 **Da rimandare** — riconoscimento fotografico dei capi, tracciamento GPS continuo, percorsi fra più città, avvisi meteo remoti e modelli statistici complessi. La prima versione è completa quando il ciclo consiglio, conferma, feedback e consiglio successivo funziona bene nella vita quotidiana.
+
+- **Sostituisci per oggi.** Dal consiglio, scegliere un’alternativa dal guardaroba per un capo non disponibile e aggiornare l’outfit e i capi da portare per quella sola uscita.

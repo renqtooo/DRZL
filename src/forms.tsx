@@ -1,3 +1,4 @@
+import { t } from './language';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { ActivityIndicator, Button, Divider, Icon, IconButton, List, Switch, Text, TextInput, TouchableRipple } from 'react-native-paper';
@@ -5,7 +6,7 @@ import { searchPlaces } from './weather';
 import { Chip, Sheet, icons, layout } from './ui';
 import { ClockField } from './clock';
 import { radius, space, useDesign } from './theme';
-import { activityNames, date, hour, minute, outdoorFits, outdoorSchedule, slotNames, time, type Activity, type Garment, type OutdoorInterval, type Outfit, type Place, type Plan, type Slot } from './model';
+import { activityNames, garmentName, placeName, date, hour, minute, outdoorFits, outdoorSchedule, slotNames, time, type Activity, type Garment, type OutdoorInterval, type Outfit, type Place, type Plan, type Slot } from './model';
 
 export function CityForm({ close, choose, useLocation, automatic, locating, locationError }: {
   close: () => void; choose: (place: Place) => void; useLocation: () => void;
@@ -25,21 +26,21 @@ export function CityForm({ close, choose, useLocation, automatic, locating, loca
       searchPlaces(query, controller.signal).then(result => {
         if (!controller.signal.aborted) { setResults(result); setSearching(false); }
       }, () => {
-        if (!controller.signal.aborted) { setSearching(false); setError('Ricerca non disponibile. Riprova con una connessione attiva.'); }
+        if (!controller.signal.aborted) { setSearching(false); setError(t("Ricerca non disponibile. Riprova con una connessione attiva.")); }
       });
     }, 350);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [query]);
-  return <Sheet title="Cambia città" close={close}>
+  return <Sheet title={t("Cambia città")} close={close}>
     <Button mode="contained-tonal" icon="crosshairs-gps" onPress={useLocation} loading={locating} disabled={locating}>
-      {automatic && !locationError && !locating ? 'Aggiorna posizione automatica' : 'Usa la mia posizione'}
+      {automatic && !locationError && !locating ? t("Aggiorna posizione automatica") : t("Usa la mia posizione")}
     </Button>
-    {!!locationError && <Text variant="bodySmall" accessibilityLiveRegion="polite">{locationError}</Text>}
-    <TextInput mode="outlined" label="Cerca una città" accessibilityLabel="Cerca una città" placeholder="Es. Torino" value={query} onChangeText={setQuery} left={<TextInput.Icon icon="magnify" />} />
+    {!!locationError && <Text variant="bodySmall" accessibilityLiveRegion="polite">{t(locationError)}</Text>}
+    <TextInput mode="outlined" label={t("Cerca una città")} accessibilityLabel={t("Cerca una città")} placeholder={t("Es. Torino")} value={query} onChangeText={setQuery} left={<TextInput.Icon icon="magnify" />} />
     {searching && <ActivityIndicator />}
     {!!error && <Text>{error}</Text>}
-    {!searching && !error && query.trim().length >= 2 && !results.length && <Text>Nessuna città trovata.</Text>}
-    {results.map((place, index) => <List.Item key={`${place.name}-${index}`} title={place.name} description={place.detail}
+    {!searching && !error && query.trim().length >= 2 && !results.length && <Text>{t("Nessuna città trovata.")}</Text>}
+    {results.map((place, index) => <List.Item key={`${place.name}-${index}`} title={placeName(place)} description={place.detail}
       onPress={() => choose(place)} left={props => <List.Icon {...props} icon="map-marker-outline" />} />)}
   </Sheet>;
 }
@@ -86,9 +87,9 @@ export function PlanForm({ original, close, save, past, extending }: {
     const c = activity !== 'inside' && stop.trim() ? parseLocal(stop, zone) : undefined;
     if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a || b - a > 48 * hour ||
       (c !== undefined && (!Number.isFinite(c) || c <= a || c >= b))) {
-      setError('Controlla gli orari. Il rientro deve seguire la partenza e l’uscita può durare fino a 48 ore.'); return;
+      setError(t("Controlla gli orari. Il rientro deve seguire la partenza e l’uscita può durare fino a 48 ore.")); return;
     }
-    if (past && b > Date.now() + minute) { setError('Per un’uscita già fatta scegli orari passati.'); return; }
+    if (past && b > Date.now() + minute) { setError(t("Per un’uscita già fatta scegli orari passati.")); return; }
     if (activity !== 'inside') {
       save({ ...original, start: a, end: b, activity, stopAt: c });
       return;
@@ -104,10 +105,10 @@ export function PlanForm({ original, close, save, past, extending }: {
     };
     if (![outdoor.outbound, outdoor.inbound].every(Number.isFinite) || outdoor.intervals.some(i =>
       !Number.isFinite(i.offset) || !Number.isFinite(i.minutes) || i.minutes <= 0)) {
-      setError('Inserisci i minuti di andata e ritorno. Ogni intervallo aggiunto deve durare più di zero minuti.'); return;
+      setError(t("Inserisci i minuti di andata e ritorno. Ogni intervallo aggiunto deve durare più di zero minuti.")); return;
     }
     if (!outdoorFits(outdoor, (b - a) / minute)) {
-      setError('I momenti all’aperto devono rientrare negli orari dell’uscita e non sovrapporsi.'); return;
+      setError(t("I momenti all’aperto devono rientrare negli orari dell’uscita e non sovrapporsi.")); return;
     }
     save({ ...original, start: a, end: b, activity, trip: 0,
       outdoor: { ...outdoor, intervals: outdoor.intervals.sort((a, b) => a.offset - b.offset) }, stopAt: undefined });
@@ -134,7 +135,7 @@ export function PlanForm({ original, close, save, past, extending }: {
     const next = Math.min(final, ...intervals.map(i => parseLocal(i.start, zone)).filter(value => value > at));
     const duration = Math.min(15, Math.floor((next - at) / minute));
     if (!(duration > 0)) {
-      setError('Fai spazio tra andata e ritorno per aggiungere un altro momento all’aperto.'); return;
+      setError(t("Fai spazio tra andata e ritorno per aggiungere un altro momento all’aperto.")); return;
     }
     setError('');
     setIntervals(prev => [...prev, { id: Math.max(-1, ...prev.map(i => i.id)) + 1,
@@ -142,66 +143,66 @@ export function PlanForm({ original, close, save, past, extending }: {
   }
   const startStamp = parseLocal(start, zone);
   const defaultStop = localDate((Number.isFinite(startStamp) ? startStamp : Date.now()) + hour, zone);
-  return <Sheet title={extending && activity !== 'inside' ? 'Modifica il rientro' : 'Orari e attività'} close={close}>
+  return <Sheet title={extending && activity !== 'inside' ? t("Modifica il rientro") : t("Orari e attività")} close={close}>
     {!extending && <>
-      <Text variant="labelLarge">Partenza</Text>
+      <Text variant="labelLarge">{t("Partenza")}</Text>
       <View style={layout.row}>
         <ClockField mode="date" value={start} onChange={next => updateTime('start', next)} style={layout.grow} />
         <ClockField mode="time" value={start} onChange={next => updateTime('start', next)} />
       </View>
     </>}
-    <Text variant="labelLarge">Rientro</Text>
+    <Text variant="labelLarge">{t("Rientro")}</Text>
     <View style={layout.row}>
       <ClockField mode="date" value={end} onChange={next => updateTime('end', next)} style={layout.grow} />
       <ClockField mode="time" value={end} onChange={next => updateTime('end', next)} />
     </View>
-    <Text variant="bodySmall">Ora di {original.place.name}</Text>
+    <Text variant="bodySmall">{t("Ora di {0}", placeName(original.place))}</Text>
     {extending && <View style={layout.wrap}>{[30, 60, 120].map(value => <Chip key={value} onPress={() => setEnd(localDate(Math.max(original.end, Date.now()) + value * minute, zone))}>+{value} min</Chip>)}</View>}
     {!extending && <>
         <Divider style={{ backgroundColor: colors.outlineVariant }} />
-        <Text variant="labelLarge">Cosa farai?</Text>
+        <Text variant="labelLarge">{t("Cosa farai?")}</Text>
         <View style={layout.wrap}>{(Object.keys(activityNames) as Activity[]).map(key =>
-          <Chip key={key} selected={activity === key} onPress={() => setActivity(key)}>{activityNames[key]}</Chip>)}</View>
+          <Chip key={key} selected={activity === key} onPress={() => setActivity(key)}>{t(activityNames[key])}</Chip>)}</View>
       </>}
     {activity === 'inside' ? <>
-      <Text variant="titleMedium">Tempo all’aperto</Text>
+      <Text variant="titleMedium">{t("Tempo all’aperto")}</Text>
       <View style={layout.row}>
-        <TextInput style={layout.grow} mode="outlined" label="Andata (minuti)" accessibilityLabel="Andata (minuti)" keyboardType="decimal-pad" maxLength={7}
+        <TextInput style={layout.grow} mode="outlined" label={t("Andata (minuti)")} accessibilityLabel={t("Andata (minuti)")} keyboardType="decimal-pad" maxLength={7}
           value={outbound} onChangeText={value => { setError(''); setOutbound(value); }} />
-        <TextInput style={layout.grow} mode="outlined" label="Ritorno (minuti)" accessibilityLabel="Ritorno (minuti)" keyboardType="decimal-pad" maxLength={7}
+        <TextInput style={layout.grow} mode="outlined" label={t("Ritorno (minuti)")} accessibilityLabel={t("Ritorno (minuti)")} keyboardType="decimal-pad" maxLength={7}
           value={inbound} onChangeText={value => { setError(''); setInbound(value); }} />
       </View>
-      <Text variant="bodySmall">L’andata parte all’inizio dell’uscita. Il ritorno termina all’ora di rientro.</Text>
+      <Text variant="bodySmall">{t("L’andata parte all’inizio dell’uscita. Il ritorno termina all’ora di rientro.")}</Text>
       {intervals.map((item, index) => <View key={item.id} style={[layout.section, { padding: space.md, borderRadius: radius.md, backgroundColor: colors.surfaceContainer }]}>
         <View style={layout.between}>
-          <Text variant="labelLarge">Momento all’aperto {index + 1}</Text>
-          <IconButton icon="close" accessibilityLabel={`Rimuovi momento ${index + 1}`}
+          <Text variant="labelLarge">{t("Momento all’aperto")}{' '}{index + 1}</Text>
+          <IconButton icon="close" accessibilityLabel={t("Rimuovi momento {0}", index + 1)}
             onPress={() => { setError(''); setIntervals(prev => prev.filter(i => i.id !== item.id)); }} />
         </View>
         <View style={layout.row}>
           <ClockField mode="date" value={item.start} onChange={value => updateInterval(item.id, { start: value, originalStart: undefined })} style={layout.grow} />
           <ClockField mode="time" value={item.start} onChange={value => updateInterval(item.id, { start: value, originalStart: undefined })} />
         </View>
-        <TextInput mode="outlined" label="Durata (minuti)" accessibilityLabel={`Durata (minuti), momento ${index + 1}`} keyboardType="decimal-pad" maxLength={7}
+        <TextInput mode="outlined" label={t("Durata (minuti)")} accessibilityLabel={t("Durata (minuti), momento {0}", index + 1)} keyboardType="decimal-pad" maxLength={7}
           value={item.minutes} onChangeText={value => updateInterval(item.id, { minutes: value })} />
         <View style={layout.wrap}>
-          <Chip selected={item.activity === 'still'} onPress={() => updateInterval(item.id, { activity: 'still' })}>Fermo</Chip>
-          <Chip selected={item.activity === 'walking'} onPress={() => updateInterval(item.id, { activity: 'walking' })}>A piedi</Chip>
+          <Chip selected={item.activity === 'still'} onPress={() => updateInterval(item.id, { activity: 'still' })}>{t("Fermo")}</Chip>
+          <Chip selected={item.activity === 'walking'} onPress={() => updateInterval(item.id, { activity: 'walking' })}>{t("A piedi")}</Chip>
         </View>
       </View>)}
-      <Button mode="contained-tonal" icon="plus" onPress={addInterval}>Aggiungi momento all’aperto</Button>
+      <Button mode="contained-tonal" icon="plus" onPress={addInterval}>{t("Aggiungi momento all’aperto")}</Button>
     </> : !extending && <>
-            <Text variant="labelLarge">Da quando starai fermo (facoltativo)</Text>
+            <Text variant="labelLarge">{t("Da quando starai fermo (facoltativo)")}</Text>
             {stop
               ? <View style={layout.row}>
                   <ClockField mode="date" value={stop} onChange={next => updateTime('stop', next)} style={layout.grow} />
                   <ClockField mode="time" value={stop} onChange={next => updateTime('stop', next)} />
-                  <IconButton icon="close" accessibilityLabel="Rimuovi sosta" onPress={() => setStop('')} />
+                  <IconButton icon="close" accessibilityLabel={t("Rimuovi sosta")} onPress={() => setStop('')} />
                 </View>
-              : <Button mode="contained-tonal" icon="clock-plus-outline" onPress={() => setStop(defaultStop)}>Aggiungi sosta</Button>}
+              : <Button mode="contained-tonal" icon="clock-plus-outline" onPress={() => setStop(defaultStop)}>{t("Aggiungi sosta")}</Button>}
     </>}
     {!!error && <Text accessibilityLiveRegion="polite" style={{ color: colors.error }}>{error}</Text>}
-    <Button mode="contained" onPress={submit}>Salva orari</Button>
+    <Button mode="contained" onPress={submit}>{t("Salva orari")}</Button>
   </Sheet>;
 }
 
@@ -227,17 +228,17 @@ export function OutfitForm({ initial, garments, last, close, save, label }: {
   const items = known.filter(g => g.slot === slot);
   const tab = (active: boolean) => ({ minHeight: 48, flexDirection: 'row' as const, alignItems: 'center' as const, gap: space.xs,
     paddingHorizontal: space.md, borderBottomWidth: 2, borderBottomColor: active ? colors.primary : 'transparent' });
-  return <Sheet title="Scegli i vestiti" close={close}>
-    {last && <Button mode="contained-tonal" icon="history" onPress={() => setOutfit(last)}>Come l’ultima volta</Button>}
+  return <Sheet title={t("Scegli i vestiti")} close={close}>
+    {last && <Button mode="contained-tonal" icon="history" onPress={() => setOutfit(last)}>{t("Come l’ultima volta")}</Button>}
     <View style={layout.wrap}>{(['worn', 'packed'] as const).map(key => {
       const active = target === key;
       return <Pressable key={key} onPress={() => setPacked(key === 'packed')} accessibilityRole="tab" accessibilityState={{ selected: active }}
         style={({ pressed }) => [tab(active), { opacity: pressed ? 0.65 : 1 }]}>
         <Icon source={key === 'worn' ? 'tshirt-crew-outline' : 'bag-personal-outline'} size={18} color={active ? colors.primary : colors.onSurfaceVariant} />
-        <Text variant="labelLarge" style={{ color: active ? colors.primary : colors.onSurfaceVariant }}>{key === 'worn' ? 'Indosso' : 'Porto'} · {outfit[key].length}</Text>
+        <Text variant="labelLarge" style={{ color: active ? colors.primary : colors.onSurfaceVariant }}>{key === 'worn' ? t("Indosso") : t("Porto")} · {outfit[key].length}</Text>
       </Pressable>;
     })}</View>
-    <View style={layout.wrap}>{outfit[target].map(g => <Chip key={g.id} onClose={() => toggle(g)}>{g.name}</Chip>)}</View>
+    <View style={layout.wrap}>{outfit[target].map(g => <Chip key={g.id} onClose={() => toggle(g)}>{garmentName(g)}</Chip>)}</View>
     <Divider style={{ backgroundColor: colors.outlineVariant }} />
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.xs }}>
       {slots.map(key => {
@@ -245,20 +246,20 @@ export function OutfitForm({ initial, garments, last, close, save, label }: {
         return <Pressable key={key} onPress={() => setSlot(key)} accessibilityRole="tab" accessibilityState={{ selected: active }}
           style={({ pressed }) => [tab(active), { opacity: pressed ? 0.65 : 1 }]}>
           <Icon source={icons[key]} size={18} color={active ? colors.primary : colors.onSurfaceVariant} />
-          <Text variant="labelLarge" style={{ color: active ? colors.primary : colors.onSurfaceVariant }}>{slotNames[key]}</Text>
+          <Text variant="labelLarge" style={{ color: active ? colors.primary : colors.onSurfaceVariant }}>{t(slotNames[key])}</Text>
         </Pressable>;
       })}
     </ScrollView>
-    <Text variant="labelLarge">{slotNames[slot]} · scegli cosa {target === 'worn' ? 'indossare' : 'portare'}</Text>
+    <Text variant="labelLarge">{t(target === 'worn' ? "{0} · scegli cosa indossare" : "{0} · scegli cosa portare", t(slotNames[slot]))}</Text>
     <View style={layout.wrap}>{items.map(g => {
       const selected = outfit[target].some(item => item.id === g.id);
       return <TouchableRipple key={g.id} onPress={() => toggle(g)} accessibilityRole="checkbox" accessibilityState={{ checked: selected }}
-        accessibilityLabel={g.name} borderless
+        accessibilityLabel={garmentName(g)} borderless
         style={{ borderRadius: radius.lg, minHeight: 52, borderWidth: 1, backgroundColor: selected ? colors.primaryContainer : colors.surfaceContainer,
           borderColor: selected ? colors.primary : colors.outlineVariant }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg, paddingVertical: space.md }}>
           <Icon source={selected ? 'check-circle' : icons[g.slot]} size={20} color={selected ? colors.primary : colors.onSurfaceVariant} />
-          <Text variant="labelLarge" style={{ color: selected ? colors.onPrimaryContainer : colors.onSurface }}>{g.name}</Text>
+          <Text variant="labelLarge" style={{ color: selected ? colors.onPrimaryContainer : colors.onSurface }}>{garmentName(g)}</Text>
         </View>
       </TouchableRipple>;
     })}</View>
@@ -275,17 +276,17 @@ export function GarmentForm({ item, close, save, onDelete }: {
   const [warmth, setWarmth] = useState(item?.warmth ?? 2);
   const [rain, setRain] = useState(!!item?.rain);
   const [wind, setWind] = useState(!!item?.wind);
-  return <Sheet title={item ? 'Modifica capo' : 'Aggiungi capo'} close={close}>
-    <TextInput mode="outlined" label="Nome" placeholder="Es. Felpa grigia" value={name} onChangeText={setName} maxLength={46} />
-    <View style={layout.wrap}>{(Object.keys(slotNames) as Garment['slot'][]).map(key => <Chip key={key} selected={key === slot} onPress={() => setSlot(key)}>{slotNames[key]}</Chip>)}</View>
-    <View style={layout.between}><Text>Calore · {warmth}/5</Text><View style={layout.row}>
-      <IconButton icon="minus" accessibilityLabel="Meno caldo" disabled={warmth === 0} onPress={() => setWarmth(warmth - 1)} />
-      <IconButton icon="plus" accessibilityLabel="Più caldo" disabled={warmth === 5} onPress={() => setWarmth(warmth + 1)} />
+  return <Sheet title={item ? t("Modifica capo") : t("Aggiungi capo")} close={close}>
+    <TextInput mode="outlined" label={t("Nome")} placeholder={t("Es. Felpa grigia")} value={name} onChangeText={setName} maxLength={46} />
+    <View style={layout.wrap}>{(Object.keys(slotNames) as Garment['slot'][]).map(key => <Chip key={key} selected={key === slot} onPress={() => setSlot(key)}>{t(slotNames[key])}</Chip>)}</View>
+    <View style={layout.between}><Text>{t("Calore ·")}{' '}{warmth}/5</Text><View style={layout.row}>
+      <IconButton icon="minus" accessibilityLabel={t("Meno caldo")} disabled={warmth === 0} onPress={() => setWarmth(warmth - 1)} />
+      <IconButton icon="plus" accessibilityLabel={t("Più caldo")} disabled={warmth === 5} onPress={() => setWarmth(warmth + 1)} />
     </View></View>
-    <View style={layout.between}><Text>Ripara dalla pioggia</Text><Switch accessibilityLabel="Ripara dalla pioggia" value={rain} onValueChange={setRain} /></View>
-    <View style={layout.between}><Text>Ripara dal vento</Text><Switch accessibilityLabel="Ripara dal vento" value={wind} onValueChange={setWind} /></View>
-    <Button mode="contained" disabled={!name.trim()} onPress={() => save({ name: name.trim(), slot, warmth, rain, wind })}>Salva capo</Button>
-    {item && onDelete && <Button icon="delete-outline" textColor={colors.error} onPress={onDelete}>Elimina capo</Button>}
+    <View style={layout.between}><Text>{t("Ripara dalla pioggia")}</Text><Switch accessibilityLabel={t("Ripara dalla pioggia")} value={rain} onValueChange={setRain} /></View>
+    <View style={layout.between}><Text>{t("Ripara dal vento")}</Text><Switch accessibilityLabel={t("Ripara dal vento")} value={wind} onValueChange={setWind} /></View>
+    <Button mode="contained" disabled={!name.trim()} onPress={() => save({ name: name.trim(), slot, warmth, rain, wind })}>{t("Salva capo")}</Button>
+    {item && onDelete && <Button icon="delete-outline" textColor={colors.error} onPress={onDelete}>{t("Elimina capo")}</Button>}
   </Sheet>;
 }
 

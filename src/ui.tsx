@@ -1,3 +1,4 @@
+import { t } from './language';
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import {
   Animated,
@@ -13,7 +14,7 @@ import {
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ActivityIndicator, Chip as PaperChip, Icon, IconButton, Text, TouchableRipple } from 'react-native-paper'
-import { type Current, type Garment, type Hour, type Place, type Slot, time, weatherLabel, slotNames } from './model'
+import { garmentName, placeName, type Current, type Garment, type Hour, type Place, type Slot, time, weatherLabel, slotNames } from './model'
 import { GarmentArt, Landscape } from './illustrations'
 import { motion, radius, space, useDesign } from './theme'
 
@@ -137,8 +138,8 @@ export function HoldToDepart({ onConfirm, onShortPress }: { onConfirm: () => voi
         confirmed.current = false
       }}
       accessibilityRole='button'
-      accessibilityLabel='Esco così'
-      accessibilityHint='Tieni premuto per iniziare l’uscita'
+      accessibilityLabel={t("Esco così")}
+      accessibilityHint={t("Tieni premuto per iniziare l’uscita")}
       style={{
         minHeight: space.touch + space.xs,
         borderRadius: radius.full,
@@ -163,7 +164,7 @@ export function HoldToDepart({ onConfirm, onShortPress }: { onConfirm: () => voi
       <View pointerEvents='none' style={layout.row}>
         <Icon source='door-open' size={20} color={colors.onPrimary} />
         <Text variant='labelLarge' style={{ color: colors.onPrimary }}>
-          Uscita
+          {t("Uscita")}
         </Text>
       </View>
     </Pressable>
@@ -201,7 +202,7 @@ export function Sheet({ title, children, close }: { title: string; children: Rea
         style={{ flex: 1, alignItems: 'center', justifyContent: wide ? 'center' : 'flex-end' }}
       >
         {close ? (
-          <Pressable onPress={close} accessibilityLabel='Chiudi pannello' style={backdrop} />
+          <Pressable onPress={close} accessibilityLabel={t("Chiudi pannello")} style={backdrop} />
         ) : (
           <View style={backdrop} />
         )}
@@ -224,7 +225,7 @@ export function Sheet({ title, children, close }: { title: string; children: Rea
             <Text accessibilityRole='header' variant='titleLarge' style={layout.title}>
               {title}
             </Text>
-            {close && <IconButton icon='close' accessibilityLabel='Chiudi' onPress={close} />}
+            {close && <IconButton icon='close' accessibilityLabel={t("Chiudi")} onPress={close} />}
           </View>
           <ScrollView
             keyboardShouldPersistTaps='handled'
@@ -246,7 +247,7 @@ export function ItemTile({ item, onPress }: { item: Garment; onPress?: () => voi
         <GarmentArt item={item} size={48} />
       </View>
       <Text variant='bodyLarge' style={{ flexShrink: 1 }}>
-        {item.name}
+        {garmentName(item)}
       </Text>
     </View>
   )
@@ -274,7 +275,7 @@ export function Look({ items, onPress }: { items: Garment[]; onPress?: () => voi
             disabled={!onPress}
             onPress={onPress}
             accessibilityRole={onPress ? 'button' : 'text'}
-            accessibilityLabel={item.name}
+            accessibilityLabel={garmentName(item)}
             style={({ pressed }) => ({
               opacity: pressed ? 0.65 : 1,
               alignItems: 'center',
@@ -286,7 +287,7 @@ export function Look({ items, onPress }: { items: Garment[]; onPress?: () => voi
               <GarmentArt item={item} size={illustrationSize} />
             </View>
             <Text variant='labelMedium' style={{ textAlign: 'center' }}>
-              {item.name}
+              {garmentName(item)}
             </Text>
           </Pressable>
         </View>
@@ -327,13 +328,13 @@ export function WeatherHero({
         onPress={onPlace}
         borderless
         accessibilityRole='button'
-        accessibilityLabel={`Cambia città, ${place.name}`}
+        accessibilityLabel={t("Cambia città, {0}", placeName(place))}
         style={{ alignSelf: 'flex-start', borderRadius: radius.md, maxWidth: '80%' }}
       >
         <View style={[layout.row, { minHeight: 44 }]}>
           <Icon source='map-marker-outline' size={20} color={scene.ink} />
           <Text variant='titleMedium' numberOfLines={1} style={[ink, layout.title]}>
-            {place.name}
+            {placeName(place)}
           </Text>
           <Icon source='chevron-down' size={20} color={scene.ink} />
         </View>
@@ -345,10 +346,10 @@ export function WeatherHero({
         {loading && <ActivityIndicator size={16} color={scene.ink} />}
       </View>
       <Text variant='titleMedium' style={ink}>
-        {condition?.label ?? (loading ? 'Aggiornamento…' : 'Meteo assente')}
+        {condition?.label ?? (loading ? t("Aggiornamento…") : t("Meteo assente"))}
       </Text>
       <Text variant='bodySmall' style={ink}>
-        {current ? `Percepita ${Math.round(current.feels)}°${updated ? ' · ' + updated : ''}` : 'Open-Meteo'}
+        {current ? t("Percepita {0}°{1}", Math.round(current.feels), updated ? ' · ' + updated : '') : 'Open-Meteo'}
       </Text>
     </View>
   )
@@ -359,7 +360,7 @@ export function Timeline({ hours, timezone }: { hours: Hour[]; timezone: string 
   if (!hours.length) return null
   return (
     <Panel>
-      <Text variant='titleMedium'>Previsioni orarie</Text>
+      <Text variant='titleMedium'>{t("Previsioni orarie")}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.xs }}>
         {hours.map((h, index) => {
           const clock = time(h.at, timezone)
@@ -368,7 +369,7 @@ export function Timeline({ hours, timezone }: { hours: Hour[]; timezone: string 
             <View
               key={h.at}
               accessible
-              accessibilityLabel={`${clock}, ${label.label}, ${Math.round(h.temp)} gradi, pioggia ${h.chance ?? 'incerta'}, vento ${Math.round(h.wind)} chilometri orari`}
+              accessibilityLabel={t("{0}, {1}, {2} gradi, pioggia {3}, vento {4} chilometri orari", clock, label.label, Math.round(h.temp), h.chance ?? t("incerta"), Math.round(h.wind))}
               style={{
                 minWidth: 64,
                 paddingVertical: space.md,

@@ -1,5 +1,7 @@
+import { formatLocale, t } from './language';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 import { Icon, Text } from 'react-native-paper';
+import { date } from './model';
 import { radius, space, useDesign } from './theme';
 
 type Props = {
@@ -12,13 +14,8 @@ type Props = {
   style?: StyleProp<ViewStyle>;
 };
 
-const days = ['dom', 'lun', 'mar', 'mer', 'gio', 'ven', 'sab'];
-const months = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
-
 function shortDate(stamp: string) {
-  const [year, month, day] = stamp.slice(0, 10).split('-').map(Number);
-  const at = new Date(Date.UTC(year!, month! - 1, day!));
-  return `${days[at.getUTCDay()]} ${day} ${months[month! - 1]}`;
+  return date(Date.parse(`${stamp.slice(0, 10)}T12:00:00Z`), 'UTC');
 }
 
 // On web the browser provides the native date and time pickers.
@@ -30,7 +27,7 @@ export function ClockField({ value, mode, onChange, label, variant = 'field', se
     if (!picked) return;
     onChange(mode === 'time' ? `${value.slice(0, 10)} ${picked}` : `${picked} ${value.slice(11)}`);
   }
-  const picker = <input type={mode} aria-label={label ?? (mode === 'time' ? 'Ora' : 'Data')} value={inputValue}
+  const picker = <input type={mode} lang={formatLocale()} aria-label={label ?? (mode === 'time' ? t("Ora") : t("Data"))} value={inputValue}
     onChange={event => emit(event.target.value)} autoComplete="off"
     style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer', border: 0, margin: 0, padding: 0 }} />;
 

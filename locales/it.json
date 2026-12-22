@@ -1,0 +1,5 @@
+{
+  "ios": {
+    "NSLocationWhenInUseUsageDescription": "DRZL usa la tua posizione per trovare il meteo della zona."
+  }
+}

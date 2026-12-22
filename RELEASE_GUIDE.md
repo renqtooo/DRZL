@@ -1,5 +1,25 @@
 # Pubblicare una nuova release di DRZL
 
+## Firma Android
+
+Il workflow usa una keystore di produzione. Conserva la stessa chiave per tutte le release così Android può installare gli aggiornamenti sopra l’app esistente.
+
+Se stai configurando per la prima volta un repository senza una chiave di produzione, puoi generarne una con `keytool` e convertirla in Base64.
+
+```powershell
+keytool -genkeypair -v -keystore drzl-release.keystore -alias drzl -keyalg RSA -keysize 2048 -validity 10000
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("drzl-release.keystore")) > drzl-release.base64
+```
+
+In **Settings → Secrets and variables → Actions** aggiungi questi segreti.
+
+- `ANDROID_KEYSTORE_BASE64` contiene la keystore in Base64 su una riga.
+- `ANDROID_KEYSTORE_PASSWORD` contiene la password della keystore.
+- `ANDROID_KEY_ALIAS` contiene l’alias della chiave, per esempio `drzl`.
+- `ANDROID_KEY_PASSWORD` contiene la password della chiave.
+
+Il [workflow](.github/workflows/android-release.yml) decodifica la keystore in un file temporaneo. Il [plugin di firma](plugins/withAndroidReleaseSigning.js) configura Gradle durante `expo prebuild`. L’APK 1.0.0 originario usava la firma di debug. Per passare da quella build alla firma di produzione, fai prima un backup del diario e poi reinstalla l’app.
+
 ## Procedura
 
 1. Modifica il codice e verifica l'app con:

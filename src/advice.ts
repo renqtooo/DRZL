@@ -1,4 +1,5 @@
-import { hour, minute, outdoorSchedule, time, type Advice, type Activity, type Change, type Garment, type Hour, type Outfit, type Outing, type Plan } from './model';
+import { t } from './language';
+import { garmentName, hour, minute, outdoorSchedule, time, type Advice, type Activity, type Change, type Comfort, type Garment, type Hour, type Outfit, type Outing, type Plan } from './model';
 
 type Section = 'start' | 'middle' | 'end';
 type Range = { start: number; end: number; activity: Activity; section?: Section };
@@ -92,6 +93,48 @@ function examples(outings: Outing[]): Example[] {
       }));
     });
   });
+}
+
+type ComfortPattern = {
+  id: string;
+  activity: Activity;
+  from: number;
+  wet: boolean;
+  wind: boolean;
+  garments: Garment[];
+  total: number;
+  counts: Record<Comfort, number>;
+};
+
+export function comfortPatterns(outings: Outing[]): ComfortPattern[] {
+  const groups = new Map<string, {
+    conditions: Omit<ComfortPattern, 'total' | 'counts'>;
+    visits: Map<string, Set<Comfort>>;
+  }>();
+  for (const { id, block, garments, score } of examples(outings.filter(outing => outing.status === 'done'))) {
+    if (block.activity === 'inside' || garments.length === 0) continue;
+    const from = Math.floor(Math.round(block.feels) / 5) * 5;
+    const { activity, wet, wind } = block;
+    const key = JSON.stringify([activity, from, wet, wind, garments.map(item => item.id).sort()]);
+    let group = groups.get(key);
+    if (!group) {
+      group = { conditions: { id: key, activity, from, wet, wind, garments }, visits: new Map() };
+      groups.set(key, group);
+    }
+    const votes = group.visits.get(id) ?? new Set<Comfort>();
+    votes.add(score > 0 ? 'cold' : score < 0 ? 'hot' : 'good');
+    group.visits.set(id, votes);
+  }
+  const patterns: ComfortPattern[] = [];
+  for (const { conditions, visits } of groups.values()) {
+    if (visits.size < 3) continue;
+    const counts = { good: 0, cold: 0, hot: 0 };
+    for (const votes of visits.values()) {
+      if (votes.size === 1) votes.forEach(vote => { counts[vote]++; });
+    }
+    patterns.push({ ...conditions, total: visits.size, counts });
+  }
+  return patterns.sort((a, b) => b.total - a.total).slice(0, 3);
 }
 
 function similar(block: Block, history: Example[]) {
@@ -218,18 +261,18 @@ export function recommend(plan: Plan, samples: Hour[], garments: Garment[], outi
   if (precedent) {
     const { block, garments, score } = precedent;
     const conditions = block.activity === 'inside'
-      ? 'In un’uscita simile al chiuso'
-      : `In un’uscita simile, con ${Math.round(block.feels)} °C percepiti${block.wind ? ' e vento forte' : ''}`;
-    const sensation = score > 0 ? 'avevi freddo' : score < 0 ? 'avevi caldo' : 'stavi bene';
+      ? t("In un’uscita simile al chiuso")
+      : t("In un’uscita simile, con {0} °C percepiti{1}", Math.round(block.feels), block.wind ? t(" e vento forte") : '');
+    const sensation = score > 0 ? t("avevi freddo") : score < 0 ? t("avevi caldo") : t("stavi bene");
     const layers = garments.filter(g => g.slot === 'base' || g.slot === 'mid' || g.slot === 'shell');
-    const clothing = (layers.length ? layers : garments).map(g => g.name.toLowerCase()).join(', ');
-    personalReason = `${conditions}, ${sensation}${clothing ? ` con ${clothing}` : ''}.`;
+    const clothing = (layers.length ? layers : garments).map(g => garmentName(g).toLowerCase()).join(', ');
+    personalReason = `${conditions}, ${sensation}${clothing ? t(" con {0}", clothing) : ''}.`;
   }
   const firstChange = changes[0];
   const wet = blocks.find(b => b.wet);
   const tz = plan.place.timezone;
   const reason = firstChange
-    ? `Verso le ${time(firstChange.at, tz)} ${firstChange.wear ? 'indossa' : 'togli'} ${firstChange.item.name.toLowerCase()}.`
-    : wet ? `Possibili precipitazioni intorno alle ${time(wet.at, tz)}.` : 'La stessa combinazione va bene per le ore all’aperto.';
+    ? t("Verso le {0} {1} {2}.", time(firstChange.at, tz), firstChange.wear ? t("indossa") : t("togli"), garmentName(firstChange.item).toLowerCase())
+    : wet ? t("Possibili precipitazioni intorno alle {0}.", time(wet.at, tz)) : t("La stessa combinazione va bene per le ore all’aperto.");
   return { outfit: { worn, packed }, changes, cases, reason, personalReason };
 }

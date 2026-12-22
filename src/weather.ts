@@ -1,3 +1,4 @@
+import { getLanguage, t } from './language';
 import { hour, type Hour, type Place, type Weather } from './model';
 
 type Geocode = { name: string; country?: string; admin1?: string; latitude: number; longitude: number; timezone?: string };
@@ -13,7 +14,7 @@ async function get<T>(host: string, query: Record<string, string>, signal?: Abor
   const timer = setTimeout(abort, 12_000);
   try {
     const response = await fetch(`${host}?${search}`, { signal: controller.signal });
-    if (!response.ok) throw new Error('Open-Meteo al momento non risponde.');
+    if (!response.ok) throw new Error(t("Open-Meteo al momento non risponde."));
     return await response.json() as T;
   } finally {
     clearTimeout(timer);
@@ -23,7 +24,7 @@ async function get<T>(host: string, query: Record<string, string>, signal?: Abor
 
 export async function searchPlaces(name: string, signal: AbortSignal): Promise<Place[]> {
   const result = await get<{ results?: Geocode[] }>('https://geocoding-api.open-meteo.com/v1/search', {
-    name: name.trim(), count: '8', language: 'it',
+    name: name.trim(), count: '8', language: getLanguage(),
   }, signal);
   return (result.results ?? []).map(row => ({
     name: row.name, detail: [row.admin1, row.country].filter(Boolean).join(', '),
@@ -57,7 +58,7 @@ export async function getWeather(place: Place, pastDays = 0, signal?: AbortSigna
     if (temp == null || feels == null || rain == null || wind == null || gust == null || code == null) return [];
     return [{ at: epoch * 1000, day: row.is_day[i] === 1, temp, feels, rain, wind, gust, code, chance: row.precipitation_probability[i] ?? null }];
   });
-  if (!hours.length || !Number.isFinite(current.temperature_2m)) throw new Error('Previsioni non disponibili.');
+  if (!hours.length || !Number.isFinite(current.temperature_2m)) throw new Error(t("Previsioni non disponibili."));
   return {
     hours, fetched: Date.now(), timezone: data.timezone,
     current: { at: current.time * 1000, temp: current.temperature_2m, feels: current.apparent_temperature, code: current.weather_code, day: current.is_day === 1 },

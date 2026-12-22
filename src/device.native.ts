@@ -1,3 +1,4 @@
+import { t } from './language';
 import { Platform } from 'react-native';
 import Store from 'expo-sqlite/kv-store';
 import { setNotificationHandler } from 'expo-notifications/build/NotificationsHandler';
@@ -22,26 +23,31 @@ setNotificationHandler({
   handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
 });
 
-export async function allowReminders() {
+async function localizeReminderActions() {
   if (Platform.OS === 'android') {
-    await setNotificationChannelAsync('outings', { name: 'Uscite', importance: AndroidImportance.DEFAULT });
+    await setNotificationChannelAsync('outings', { name: t("Uscite"), importance: AndroidImportance.DEFAULT });
   }
+  await setNotificationCategoryAsync(category, [
+    { identifier: 'cold', buttonTitle: t("Freddo"), options: { opensAppToForeground: true } },
+    { identifier: 'good', buttonTitle: t("Bene"), options: { opensAppToForeground: true } },
+    { identifier: 'hot', buttonTitle: t("Caldo"), options: { opensAppToForeground: true } },
+  ]);
+}
+
+export async function allowReminders() {
+  await localizeReminderActions();
   const permission = await requestPermissionsAsync();
   if (!permission.granted && permission.ios?.status !== IosAuthorizationStatus.PROVISIONAL) return false;
-  await setNotificationCategoryAsync(category, [
-    { identifier: 'cold', buttonTitle: 'Freddo', options: { opensAppToForeground: true } },
-    { identifier: 'good', buttonTitle: 'Bene', options: { opensAppToForeground: true } },
-    { identifier: 'hot', buttonTitle: 'Caldo', options: { opensAppToForeground: true } },
-  ]);
   return true;
 }
 
 export async function scheduleReminder(id: string, at: number) {
   await cancelReminder(id);
   if (at <= Date.now()) return;
+  await localizeReminderActions();
   await scheduleNotificationAsync({
     identifier: id,
-    content: { title: 'Com’è andata l’uscita?', body: 'Come ti sei trovato con questi vestiti?', categoryIdentifier: category, data: { outingId: id } },
+    content: { title: t("Com’è andata l’uscita?"), body: t("Come ti sei trovato con questi vestiti?"), categoryIdentifier: category, data: { outingId: id } },
     trigger: { type: SchedulableTriggerInputTypes.DATE, date: new Date(at), channelId: 'outings' },
   });
 }
@@ -61,7 +67,7 @@ export function listenForRating(callback: (id: string, action: string) => void) 
 }
 
 export async function exportFile(value: string) {
-  const file = new File(Paths.cache, 'DRZL-diario.json');
+  const file = new File(Paths.cache, t("DRZL-diario.json"));
   file.create({ overwrite: true });
   file.write(value);
   await Sharing.shareAsync(file.uri, { mimeType: 'application/json', UTI: 'public.json' });

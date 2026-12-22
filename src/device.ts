@@ -1,3 +1,4 @@
+import { t } from './language';
 export const deviceStore = {
   getItem: async (key: string) => localStorage.getItem(key),
   setItem: async (key: string, value: string) => localStorage.setItem(key, value),
@@ -12,7 +13,7 @@ export async function exportFile(value: string) {
   const url = URL.createObjectURL(new Blob([value], { type: 'application/json' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'DRZL-diario.json';
+  link.download = t("DRZL-diario.json");
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

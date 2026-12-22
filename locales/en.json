@@ -1,0 +1,5 @@
+{
+  "ios": {
+    "NSLocationWhenInUseUsageDescription": "DRZL uses your location to find the local forecast."
+  }
+}

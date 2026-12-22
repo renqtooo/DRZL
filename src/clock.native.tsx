@@ -1,8 +1,10 @@
+import { formatLocale, t } from './language';
 import { useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { Button, Icon, Text } from 'react-native-paper';
 import { layout } from './ui';
+import { date } from './model';
 import { radius, space, useDesign } from './theme';
 
 type Props = {
@@ -15,14 +17,10 @@ type Props = {
   style?: StyleProp<ViewStyle>;
 };
 
-const days = ['dom', 'lun', 'mar', 'mer', 'gio', 'ven', 'sab'];
-const months = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
 const pad = (value: number) => String(value).padStart(2, '0');
 
 function shortDate(stamp: string) {
-  const [year, month, day] = stamp.slice(0, 10).split('-').map(Number);
-  const at = new Date(Date.UTC(year!, month! - 1, day!));
-  return `${days[at.getUTCDay()]} ${day} ${months[month! - 1]}`;
+  return date(Date.parse(`${stamp.slice(0, 10)}T12:00:00Z`), 'UTC');
 }
 
 function toPickerDate(stamp: string) {
@@ -77,7 +75,7 @@ export function ClockField({ value, mode, onChange, label, variant = 'field', se
           <Text variant="labelLarge" style={{ color: colors.onPrimaryContainer }}>{display}</Text>
         </View>
       </Pressable>
-    : <Pressable onPress={start} accessibilityRole="button" accessibilityLabel={`${mode === 'time' ? 'Ora' : 'Data'}: ${display}`}
+    : <Pressable onPress={start} accessibilityRole="button" accessibilityLabel={`${mode === 'time' ? t("Ora") : t("Data")}: ${display}`}
         style={({ pressed }) => [{
           minHeight: 52, borderRadius: radius.md, borderWidth: 1, borderColor: colors.outlineVariant,
           backgroundColor: colors.surface, opacity: pressed ? 0.7 : 1,
@@ -94,16 +92,17 @@ export function ClockField({ value, mode, onChange, label, variant = 'field', se
   return <>
     {field}
     {open && Platform.OS === 'android' && <DateTimePicker value={draft ?? toPickerDate(value)} mode={mode}
-      display={mode === 'time' ? 'clock' : 'calendar'} is24Hour onChange={change} />}
+      display={mode === 'time' ? 'clock' : 'calendar'} is24Hour onChange={change}
+      positiveButton={{ label: t("Fatto") }} negativeButton={{ label: t("Annulla") }} />}
     {open && Platform.OS === 'ios' && <Modal transparent animationType="fade" visible onRequestClose={() => commit()}>
-      <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: colors.backdrop }]} onPress={() => commit()} accessibilityLabel="Chiudi selettore" />
+      <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: colors.backdrop }]} onPress={() => commit()} accessibilityLabel={t("Chiudi selettore")} />
       <View style={{ flex: 1, justifyContent: 'flex-end' }}>
         <View style={{ backgroundColor: colors.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, padding: space.lg, gap: space.md }}>
-          <Text variant="titleMedium">{mode === 'time' ? 'Scegli l’ora' : 'Scegli la data'}</Text>
-          <DateTimePicker value={draft ?? toPickerDate(value)} mode={mode} display="spinner" is24Hour locale="it-IT" onChange={change} />
+          <Text variant="titleMedium">{mode === 'time' ? t("Scegli l’ora") : t("Scegli la data")}</Text>
+          <DateTimePicker value={draft ?? toPickerDate(value)} mode={mode} display="spinner" is24Hour locale={formatLocale()} onChange={change} />
           <View style={layout.row}>
-            <Button style={layout.grow} onPress={() => commit()}>Annulla</Button>
-            <Button style={layout.grow} mode="contained" onPress={() => commit(draft)}>Fatto</Button>
+            <Button style={layout.grow} onPress={() => commit()}>{t("Annulla")}</Button>
+            <Button style={layout.grow} mode="contained" onPress={() => commit(draft)}>{t("Fatto")}</Button>
           </View>
         </View>
       </View>
