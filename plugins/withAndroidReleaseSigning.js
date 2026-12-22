@@ -1,4 +1,4 @@
-const { withAppBuildGradle } = require('expo/config-plugins');
+const { withAppBuildGradle, withGradleProperties } = require('expo/config-plugins');
 
 // Sign release builds with the production keystore supplied through environment
 // variables (GitHub Secrets in CI). No secret material lives in the repository.
@@ -13,7 +13,7 @@ const RELEASE_SIGNING = `        release {
 `;
 
 module.exports = function withAndroidReleaseSigning(config) {
-  return withAppBuildGradle(config, cfg => {
+  const signed = withAppBuildGradle(config, cfg => {
     if (cfg.modResults.language !== 'groovy') {
       throw new Error('Android release signing plugin requires a Groovy build.gradle.');
     }
@@ -34,6 +34,18 @@ module.exports = function withAndroidReleaseSigning(config) {
     }
     tail = tail.replace(releasePattern, '$1signingConfig signingConfigs.release');
     cfg.modResults.contents = head + tail;
+    return cfg;
+  });
+  return withGradleProperties(signed, cfg => {
+    const optimizations = {
+      'android.enableMinifyInReleaseBuilds': 'true',
+      'android.enableShrinkResourcesInReleaseBuilds': 'true',
+      'expo.useLegacyPackaging': 'true',
+    };
+    cfg.modResults = cfg.modResults.filter(item => item.type !== 'property' || !(item.key in optimizations));
+    for (const [key, value] of Object.entries(optimizations)) {
+      cfg.modResults.push({ type: 'property', key, value });
+    }
     return cfg;
   });
 };

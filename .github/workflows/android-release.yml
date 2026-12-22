@@ -134,5 +134,10 @@ jobs:
           APK: ${{ needs.build.outputs.apk }}
           RELEASE_TAG: ${{ needs.build.outputs.tag }}
         run: |
-          gh release create "$RELEASE_TAG" "release/$APK" "release/$APK.sha256" \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --title "DRZL $RELEASE_TAG" --generate-notes
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "release/$APK" "release/$APK.sha256" \
+              --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$RELEASE_TAG" "release/$APK" "release/$APK.sha256" \
+              --repo "$GITHUB_REPOSITORY" --verify-tag --title "DRZL $RELEASE_TAG" --generate-notes
+          fi
