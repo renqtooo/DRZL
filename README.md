@@ -19,8 +19,8 @@ L’APK Android installato controlla la release GitHub più recente al massimo u
 
 ## Uso quotidiano
 
-1. Tocca la città nella scheda meteo per sceglierne un’altra. Roma è il valore iniziale.
-2. Tocca la riga sotto il meteo per scegliere durata e attività. Usa l’icona delle regolazioni per inserire orari esatti, tragitti di andata e ritorno o una sosta.
+1. Consenti la posizione per vedere il meteo della tua zona. Tocca la città nella scheda meteo per sceglierne una manualmente o riattivare la posizione automatica. Se la posizione non è disponibile, DRZL mostra l’ultima zona salvata oppure Roma al primo avvio.
+2. Tocca la riga sotto il meteo per scegliere durata e attività. Con **Al chiuso**, inserisci i minuti di andata e ritorno separatamente. Usa **Aggiungi momento all’aperto** per una pausa o un tragitto intermedio. Puoi correggere queste fasce anche durante l’uscita, con **Rientro e tragitti**, o dopo, in **Storico → Correggi orari**.
 3. Premi **Esco così** per confermare il consiglio, oppure modifica **Indosso** e **Porto**. Durante l’uscita puoi segnare come stai, registrare un cambio di capo o prolungare il rientro.
 4. Premi **Sono rientrato** e scegli **Freddo**, **Bene** o **Caldo**. Se vuoi, indica la fase o conferma cosa hai usato. Da **Storico** puoi completare, correggere ed eliminare valutazioni.
 5. In **Guardaroba** aggiungi capi personali o nascondi quelli che non usi. Esporta una copia del diario da **Impostazioni** prima di cambiare telefono. L’importazione sostituisce il diario locale dopo conferma.

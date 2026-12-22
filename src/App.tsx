@@ -34,6 +34,7 @@ import { ClockField } from './clock'
 import { appearances, motion, radius, space, weatherTheme, type Appearance } from './theme'
 import { confirmTouch, usePreferences } from './preferences'
 import { useJournal } from './useJournal'
+import { useDevicePlace } from './useDevicePlace'
 import { useReleaseUpdate } from './useReleaseUpdate'
 import { getWeather, placeKey, readingForWindow } from './weather'
 import { recommend, wornAt } from './advice'
@@ -43,6 +44,9 @@ import {
   comfortNames,
   hour,
   minute,
+  rome,
+  outdoorFits,
+  outdoorSchedule,
   parseJournal,
   slotNames,
   time,
@@ -52,6 +56,7 @@ import {
   type Garment,
   type Outfit,
   type Outing,
+  type OutdoorSchedule,
   type Phase,
   type Place,
   type Plan,
@@ -155,6 +160,7 @@ function AppContent() {
   const [duration, setDuration] = useState(120)
   const [activity, setActivity] = useState<Activity>('walking')
   const [trip, setTrip] = useState(0)
+  const [outdoor, setOutdoor] = useState<OutdoorSchedule>()
   const [stopAt, setStopAt] = useState<number>()
   const [editing, setEditing] = useState<Garment>()
   const [selectedId, setSelectedId] = useState<string>()
@@ -163,6 +169,12 @@ function AppContent() {
   const [laterPlan, setLaterPlan] = useState<Plan>()
   const [imported, setImported] = useState<typeof journal>()
   const [showPlan, setShowPlan] = useState(false)
+  const automaticLocation = (journal.locationMode ?? (journal.place.name === rome.name && placeKey(journal.place) === placeKey(rome)
+    ? 'automatic' : 'manual')) === 'automatic'
+  const updateDevicePlace = useCallback((place: Place) => {
+    edit(j => ({ ...j, place, locationMode: 'automatic' }))
+  }, [edit])
+  const devicePlace = useDevicePlace(ready && automaticLocation && !showPlan, updateDevicePlace)
   const [useSavedLook, setUseSavedLook] = useState(false)
   const [planningOpen, setPlanningOpen] = useState(false)
   const [planningHeight, setPlanningHeight] = useState(0)
@@ -181,12 +193,17 @@ function AppContent() {
     setDuration(journal.homePlan?.duration ?? 120)
     setActivity(journal.homePlan?.activity ?? 'walking')
     setTrip(journal.homePlan?.trip ?? 0)
+    setOutdoor(journal.homePlan?.outdoor)
   }, [ready, journal.homePlan])
-  function rememberHomePlan(nextDuration: number, nextActivity: Activity, nextTrip = trip) {
+  function rememberHomePlan(nextDuration: number, nextActivity: Activity, route: Pick<Plan, 'trip' | 'outdoor'> = { trip, outdoor }) {
     setDuration(nextDuration)
     setActivity(nextActivity)
-    setTrip(nextTrip)
-    edit((j) => ({ ...j, homePlan: { duration: nextDuration, activity: nextActivity, trip: nextTrip } }))
+    setTrip(route.trip)
+    setOutdoor(route.outdoor)
+    edit((j) => ({
+      ...j,
+      homePlan: { duration: nextDuration, activity: nextActivity, trip: route.trip, outdoor: route.outdoor }
+    }))
   }
   useEffect(() => {
     const target = planningOpen ? planningHeight : 0
@@ -233,9 +250,10 @@ function AppContent() {
     }
   }, [last, garments])
   const plan = useMemo<Plan>(
-    () => ({ place: currentPlace, start, end, activity, trip, stopAt }),
-    [currentPlace, start, end, activity, trip, stopAt]
+    () => ({ place: currentPlace, start, end, activity, trip, outdoor, stopAt }),
+    [currentPlace, start, end, activity, trip, outdoor, stopAt]
   )
+  const route = outdoorSchedule(trip, outdoor)
   const future = start > now + minute
   const hours = useMemo(() => weather?.hours ?? [], [weather])
   const advice = useMemo(
@@ -359,16 +377,26 @@ function AppContent() {
   }, [journal.outings, ready, now, patchOuting])
 
   function choosePlace(place: Place) {
+    devicePlace.cancel()
     setShowPlan(false)
-    edit((j) => ({ ...j, place }))
+    edit((j) => ({ ...j, place, locationMode: 'manual' }))
     close()
   }
   function setPlan(value: Plan) {
     setStart(value.start)
-    rememberHomePlan((value.end - value.start) / minute, value.activity, value.trip)
+    rememberHomePlan((value.end - value.start) / minute, value.activity, value)
     setStopAt(value.stopAt)
     setPlanningOpen(false)
     close()
+  }
+  function selectDuration(nextDuration: number) {
+    if (activity === 'inside' && !outdoorFits(outdoorSchedule(trip, outdoor), nextDuration)) {
+      setLaterPlan({ ...plan, end: start + nextDuration * minute })
+      setDialog('plan')
+      return
+    }
+    rememberHomePlan(nextDuration, activity)
+    setStopAt(undefined)
   }
   function begin(outfit: Outfit, backfill = pastPlan, fromSaved?: Outing) {
     const at = Date.now()
@@ -502,6 +530,9 @@ function AppContent() {
           updated={recent ? `Agg. ${time(weather.fetched, currentPlace.timezone)}` : undefined}
         />
       </View>
+      {automaticLocation && !!devicePlace.locationError && !showPlan && <Button compact icon='map-marker-outline' onPress={() => setDialog('city')}>
+        Posizione non disponibile · Cambia città
+      </Button>}
       {failed && (
         <Panel>
           <Text>
@@ -602,10 +633,7 @@ function AppContent() {
           <Text variant='labelLarge'>Quanto starai fuori?</Text>
           <SegmentedButtons
             value={String(duration)}
-            onValueChange={(value) => {
-              rememberHomePlan(Number(value), activity)
-              setStopAt(undefined)
-            }}
+            onValueChange={(value) => selectDuration(Number(value))}
             buttons={[30, 60, 120, 240].map((n) => ({ value: String(n), label: n === 30 ? '30 min' : n / 60 + ' h' }))}
           />
           <ClockField
@@ -622,8 +650,7 @@ function AppContent() {
                 setMessage('L’uscita può durare fino a 48 ore.')
                 return
               }
-              rememberHomePlan((target - start) / minute, activity)
-              setStopAt(undefined)
+              selectDuration((target - start) / minute)
             }}
             label={
               ![30, 60, 120, 240].includes(duration)
@@ -639,6 +666,11 @@ function AppContent() {
                 icon={activityIcons[key]}
                 selected={activity === key}
                 onPress={() => {
+                  if (key === 'inside' && activity !== 'inside') {
+                    setLaterPlan({ ...plan, activity: key, stopAt: undefined })
+                    setDialog('plan')
+                    return
+                  }
                   rememberHomePlan(duration, key)
                   setStopAt(undefined)
                 }}
@@ -648,9 +680,13 @@ function AppContent() {
             ))}
           </View>
           {activity === 'inside' && (
-            <Button compact onPress={() => setDialog('plan')}>
-              Tempo all’aperto (tragitto): {Math.round(trip * 2)} min totali
-            </Button>
+            <View style={layout.section}>
+              <Text variant='bodySmall'>
+                {['Andata ' + route.outbound + ' min', 'Ritorno ' + route.inbound + ' min',
+                  ...(route.intervals.length ? [route.intervals.length + ' in mezzo'] : [])].join(' · ')}
+              </Text>
+              <Button compact icon='clock-outline' onPress={() => setDialog('plan')}>Orari all’aperto</Button>
+            </View>
           )}
           {stopAt !== undefined && activity !== 'inside' && (
             <Text variant='bodySmall'>Sosta dalle {time(stopAt, currentPlace.timezone)}</Text>
@@ -777,7 +813,7 @@ function AppContent() {
       )}
       <View style={layout.wrap}>
         <Button onPress={() => setDialog('change')}>Cambia strato</Button>
-        <Button onPress={() => setDialog('extend')}>Prolunga</Button>
+        <Button onPress={() => setDialog('extend')}>{active.plan.activity === 'inside' ? 'Rientro e tragitti' : 'Prolunga'}</Button>
       </View>
       <Button
         mode='contained'
@@ -820,9 +856,10 @@ function AppContent() {
           mode='contained-tonal'
           icon='refresh'
           onPress={() => {
-            edit((j) => ({ ...j, place: planned.plan.place }))
+            devicePlace.cancel()
+            edit((j) => ({ ...j, place: planned.plan.place, locationMode: j.locationMode ?? (automaticLocation ? 'automatic' : 'manual') }))
             setStart(undefined)
-            rememberHomePlan((planned.plan.end - planned.plan.start) / minute, planned.plan.activity, planned.plan.trip)
+            rememberHomePlan((planned.plan.end - planned.plan.start) / minute, planned.plan.activity, planned.plan)
             setStopAt(planned.plan.stopAt ? Date.now() + planned.plan.stopAt - planned.plan.start : undefined)
             setShowPlan(true)
             reload()
@@ -1236,7 +1273,11 @@ function AppContent() {
           </View>
         )}
       </SafeAreaView>
-      {dialog === 'city' && <CityForm close={close} choose={choosePlace} />}
+      {dialog === 'city' && <CityForm close={close} choose={choosePlace} automatic={automaticLocation}
+        locating={devicePlace.locating} locationError={devicePlace.locationError} useLocation={() => {
+          setShowPlan(false)
+          void devicePlace.locate('explicit')
+        }} />}
       {dialog === 'plan' && (
         <PlanForm
           original={pastPlan ?? laterPlan ?? plan}
@@ -1793,6 +1834,7 @@ function AppContent() {
           <Button
             mode='contained'
             onPress={() => {
+              devicePlace.cancel()
               edit(() => imported)
               close()
               setMessage('Diario importato')

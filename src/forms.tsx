@@ -1,18 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, View, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Pressable, ScrollView, View } from 'react-native';
 import { ActivityIndicator, Button, Divider, Icon, IconButton, List, Switch, Text, TextInput, TouchableRipple } from 'react-native-paper';
-import * as Location from 'expo-location';
 import { searchPlaces } from './weather';
 import { Chip, Sheet, icons, layout } from './ui';
 import { ClockField } from './clock';
 import { radius, space, useDesign } from './theme';
-import { activityNames, date, hour, minute, slotNames, time, type Activity, type Garment, type Outfit, type Place, type Plan, type Slot } from './model';
+import { activityNames, date, hour, minute, outdoorFits, outdoorSchedule, slotNames, time, type Activity, type Garment, type OutdoorInterval, type Outfit, type Place, type Plan, type Slot } from './model';
 
-export function CityForm({ close, choose }: { close: () => void; choose: (place: Place) => void }) {
+export function CityForm({ close, choose, useLocation, automatic, locating, locationError }: {
+  close: () => void; choose: (place: Place) => void; useLocation: () => void;
+  automatic: boolean; locating: boolean; locationError: string;
+}) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Place[]>([]);
   const [searching, setSearching] = useState(false);
-  const [locating, setLocating] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
     setResults([]);
@@ -29,24 +30,12 @@ export function CityForm({ close, choose }: { close: () => void; choose: (place:
     }, 350);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [query]);
-  async function locate() {
-    setLocating(true);
-    setError('');
-    try {
-      const { granted } = await Location.requestForegroundPermissionsAsync();
-      if (!granted) throw new Error('Posizione non autorizzata. Cerca la città per nome.');
-      const { coords } = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-      const latitude = Number(coords.latitude.toFixed(2));
-      const longitude = Number(coords.longitude.toFixed(2));
-      const address = await Location.reverseGeocodeAsync({ latitude, longitude }).catch(() => []);
-      choose({ name: address[0]?.city ?? address[0]?.subregion ?? 'La mia zona', latitude, longitude, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Posizione non disponibile.');
-    } finally { setLocating(false); }
-  }
   return <Sheet title="Cambia città" close={close}>
-    <TextInput mode="outlined" autoFocus label="Cerca una città" placeholder="Es. Torino" value={query} onChangeText={setQuery} left={<TextInput.Icon icon="magnify" />} />
-    <Button mode="contained-tonal" icon="crosshairs-gps" onPress={() => void locate()} loading={locating} disabled={locating}>Usa la mia posizione</Button>
+    <Button mode="contained-tonal" icon="crosshairs-gps" onPress={useLocation} loading={locating} disabled={locating}>
+      {automatic && !locationError && !locating ? 'Aggiorna posizione automatica' : 'Usa la mia posizione'}
+    </Button>
+    {!!locationError && <Text variant="bodySmall" accessibilityLiveRegion="polite">{locationError}</Text>}
+    <TextInput mode="outlined" label="Cerca una città" accessibilityLabel="Cerca una città" placeholder="Es. Torino" value={query} onChangeText={setQuery} left={<TextInput.Icon icon="magnify" />} />
     {searching && <ActivityIndicator />}
     {!!error && <Text>{error}</Text>}
     {!searching && !error && query.trim().length >= 2 && !results.length && <Text>Nessuna città trovata.</Text>}
@@ -68,35 +57,10 @@ export function parseLocal(input: string, zone: string) {
   return localDate(at, zone) === input ? at : NaN;
 }
 
-const wheelRowHeight = 44;
+type OutdoorDraft = { id: number; start: string; originalStart?: number; minutes: string; activity: OutdoorInterval['activity'] };
 
-function DurationWheelColumn({ label, value, count, step = 1, onChange }: { label: string; value: number; count: number; step?: number; onChange: (value: number) => void }) {
-  const scroll = useRef<ScrollView>(null);
-  const { colors } = useDesign();
-  useEffect(() => { scroll.current?.scrollTo({ y: value * wheelRowHeight, animated: false }); }, [value]);
-  function settle(event: NativeSyntheticEvent<NativeScrollEvent>) {
-    const next = Math.max(0, Math.min(count - 1, Math.round(event.nativeEvent.contentOffset.y / wheelRowHeight)));
-    if (next !== value) onChange(next);
-  }
-  return <View style={{ width: 96, alignItems: 'center', gap: space.xs }}>
-    <Text variant="labelMedium">{label}</Text>
-    <View style={{ height: wheelRowHeight * 3, width: '100%', overflow: 'hidden', borderRadius: radius.md, backgroundColor: colors.surfaceContainer }}>
-      <View pointerEvents="none" style={{ position: 'absolute', top: wheelRowHeight, left: 0, right: 0, height: wheelRowHeight,
-        borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.outline, backgroundColor: colors.primaryContainer }} />
-      <ScrollView ref={scroll} showsVerticalScrollIndicator={false} snapToInterval={wheelRowHeight} decelerationRate="fast"
-        onMomentumScrollEnd={settle} onScrollEndDrag={settle} onContentSizeChange={() => scroll.current?.scrollTo({ y: value * wheelRowHeight, animated: false })}
-        contentContainerStyle={{ paddingVertical: wheelRowHeight }}>
-        {Array.from({ length: count }, (_, n) => <Pressable key={n} onPress={() => {
-          onChange(n); scroll.current?.scrollTo({ y: n * wheelRowHeight, animated: true });
-        }} accessibilityRole="button" accessibilityLabel={`${n * step} ${label}`} accessibilityState={{ selected: n === value }}
-          style={{ height: wheelRowHeight, alignItems: 'center', justifyContent: 'center' }}>
-          <Text variant={n === value ? 'titleMedium' : 'bodyMedium'} style={{ color: n === value ? colors.onPrimaryContainer : colors.onSurfaceVariant }}>
-            {String(n * step).padStart(2, '0')}
-          </Text>
-        </Pressable>)}
-      </ScrollView>
-    </View>
-  </View>;
+function enteredMinutes(value: string) {
+  return /^\d+(?:[.,]\d{1,2})?$/.test(value.trim()) ? Number(value.replace(',', '.')) : NaN;
 }
 
 export function PlanForm({ original, close, save, past, extending }: {
@@ -107,21 +71,46 @@ export function PlanForm({ original, close, save, past, extending }: {
   const [start, setStart] = useState(localDate(original.start, zone));
   const [end, setEnd] = useState(localDate(original.end, zone));
   const [activity, setActivity] = useState(original.activity);
-  const [outdoorMinutes, setOutdoorMinutes] = useState(Math.round(original.trip * 2 / 5) * 5);
+  const initialOutdoor = outdoorSchedule(original.trip, original.outdoor);
+  const [outbound, setOutbound] = useState(String(initialOutdoor.outbound));
+  const [inbound, setInbound] = useState(String(initialOutdoor.inbound));
+  const [intervals, setIntervals] = useState<OutdoorDraft[]>(() => initialOutdoor.intervals.map((item, id) => ({
+    id, start: localDate(original.start + item.offset * minute, zone), originalStart: original.start + item.offset * minute,
+    minutes: String(item.minutes), activity: item.activity,
+  })));
   const [stop, setStop] = useState(original.stopAt ? localDate(original.stopAt, zone) : '');
   const [error, setError] = useState('');
   function submit() {
-    const a = extending ? original.start : parseLocal(start, zone);
-    const b = parseLocal(end, zone);
-    const c = stop.trim() ? parseLocal(stop, zone) : undefined;
+    const a = extending || start === localDate(original.start, zone) ? original.start : parseLocal(start, zone);
+    const b = end === localDate(original.end, zone) ? original.end : parseLocal(end, zone);
+    const c = activity !== 'inside' && stop.trim() ? parseLocal(stop, zone) : undefined;
     if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a || b - a > 48 * hour ||
       (c !== undefined && (!Number.isFinite(c) || c <= a || c >= b))) {
       setError('Controlla gli orari. Il rientro deve seguire la partenza e l’uscita può durare fino a 48 ore.'); return;
     }
     if (past && b > Date.now() + minute) { setError('Per un’uscita già fatta scegli orari passati.'); return; }
-    if (activity === 'inside' && (outdoorMinutes < 0 || outdoorMinutes > 23 * 60 + 55)) { setError('Scegli fino a 23 ore e 55 minuti all’aperto in totale.'); return; }
-    if (activity === 'inside' && outdoorMinutes * minute > b - a) { setError('Il tempo all’aperto non può superare la durata dell’uscita.'); return; }
-    save({ ...original, start: a, end: b, activity, trip: activity === 'inside' ? outdoorMinutes / 2 : original.trip, stopAt: activity === 'inside' ? undefined : c });
+    if (activity !== 'inside') {
+      save({ ...original, start: a, end: b, activity, stopAt: c });
+      return;
+    }
+    const outdoor = {
+      outbound: enteredMinutes(outbound),
+      inbound: enteredMinutes(inbound),
+      intervals: intervals.map(draft => ({
+        offset: ((draft.originalStart ?? (draft.start === start ? a : parseLocal(draft.start, zone))) - a) / minute,
+        minutes: enteredMinutes(draft.minutes),
+        activity: draft.activity,
+      })),
+    };
+    if (![outdoor.outbound, outdoor.inbound].every(Number.isFinite) || outdoor.intervals.some(i =>
+      !Number.isFinite(i.offset) || !Number.isFinite(i.minutes) || i.minutes <= 0)) {
+      setError('Inserisci i minuti di andata e ritorno. Ogni intervallo aggiunto deve durare più di zero minuti.'); return;
+    }
+    if (!outdoorFits(outdoor, (b - a) / minute)) {
+      setError('I momenti all’aperto devono rientrare negli orari dell’uscita e non sovrapporsi.'); return;
+    }
+    save({ ...original, start: a, end: b, activity, trip: 0,
+      outdoor: { ...outdoor, intervals: outdoor.intervals.sort((a, b) => a.offset - b.offset) }, stopAt: undefined });
   }
   function updateTime(part: 'start' | 'end' | 'stop', next: string) {
     setError('');
@@ -129,9 +118,31 @@ export function PlanForm({ original, close, save, past, extending }: {
     else if (part === 'end') setEnd(next);
     else setStop(next);
   }
+  function updateInterval(id: number, patch: Partial<OutdoorDraft>) {
+    setError('');
+    setIntervals(prev => prev.map(item => item.id === id ? { ...item, ...patch } : item));
+  }
+  function addInterval() {
+    const initial = parseLocal(start, zone) + (enteredMinutes(outbound) || 0) * minute;
+    const final = parseLocal(end, zone) - (enteredMinutes(inbound) || 0) * minute;
+    let at = Math.ceil((initial + 1000) / minute) * minute;
+    for (const item of [...intervals].sort((a, b) => a.start.localeCompare(b.start))) {
+      const starts = parseLocal(item.start, zone);
+      if (starts > at) break;
+      at = Math.max(at, Math.ceil(starts / minute + (enteredMinutes(item.minutes) || 0)) * minute);
+    }
+    const next = Math.min(final, ...intervals.map(i => parseLocal(i.start, zone)).filter(value => value > at));
+    const duration = Math.min(15, Math.floor((next - at) / minute));
+    if (!(duration > 0)) {
+      setError('Fai spazio tra andata e ritorno per aggiungere un altro momento all’aperto.'); return;
+    }
+    setError('');
+    setIntervals(prev => [...prev, { id: Math.max(-1, ...prev.map(i => i.id)) + 1,
+      start: localDate(at, zone), minutes: String(duration), activity: 'still' }]);
+  }
   const startStamp = parseLocal(start, zone);
   const defaultStop = localDate((Number.isFinite(startStamp) ? startStamp : Date.now()) + hour, zone);
-  return <Sheet title={extending ? 'Modifica il rientro' : 'Orari e attività'} close={close}>
+  return <Sheet title={extending && activity !== 'inside' ? 'Modifica il rientro' : 'Orari e attività'} close={close}>
     {!extending && <>
       <Text variant="labelLarge">Partenza</Text>
       <View style={layout.row}>
@@ -145,22 +156,41 @@ export function PlanForm({ original, close, save, past, extending }: {
       <ClockField mode="time" value={end} onChange={next => updateTime('end', next)} />
     </View>
     <Text variant="bodySmall">Ora di {original.place.name}</Text>
-    {extending ? <View style={layout.wrap}>{[30, 60, 120].map(value => <Chip key={value} onPress={() => setEnd(localDate(Math.max(original.end, Date.now()) + value * minute, zone))}>+{value} min</Chip>)}</View>
-      : <>
+    {extending && <View style={layout.wrap}>{[30, 60, 120].map(value => <Chip key={value} onPress={() => setEnd(localDate(Math.max(original.end, Date.now()) + value * minute, zone))}>+{value} min</Chip>)}</View>}
+    {!extending && <>
         <Divider style={{ backgroundColor: colors.outlineVariant }} />
         <Text variant="labelLarge">Cosa farai?</Text>
         <View style={layout.wrap}>{(Object.keys(activityNames) as Activity[]).map(key =>
           <Chip key={key} selected={activity === key} onPress={() => setActivity(key)}>{activityNames[key]}</Chip>)}</View>
-        {activity === 'inside' ? <>
-          <Text variant="labelLarge">Tempo totale all’aperto (tragitto)</Text>
-          <View style={[layout.row, { justifyContent: 'center' }]}>
-            <DurationWheelColumn label="Ore" value={Math.floor(outdoorMinutes / 60)} count={24}
-              onChange={hours => setOutdoorMinutes(hours * 60 + outdoorMinutes % 60)} />
-            <DurationWheelColumn label="Minuti" value={(outdoorMinutes % 60) / 5} count={12} step={5}
-              onChange={minutes => setOutdoorMinutes(Math.floor(outdoorMinutes / 60) * 60 + minutes * 5)} />
-          </View>
-        </>
-          : <>
+      </>}
+    {activity === 'inside' ? <>
+      <Text variant="titleMedium">Tempo all’aperto</Text>
+      <View style={layout.row}>
+        <TextInput style={layout.grow} mode="outlined" label="Andata (minuti)" accessibilityLabel="Andata (minuti)" keyboardType="decimal-pad" maxLength={7}
+          value={outbound} onChangeText={value => { setError(''); setOutbound(value); }} />
+        <TextInput style={layout.grow} mode="outlined" label="Ritorno (minuti)" accessibilityLabel="Ritorno (minuti)" keyboardType="decimal-pad" maxLength={7}
+          value={inbound} onChangeText={value => { setError(''); setInbound(value); }} />
+      </View>
+      <Text variant="bodySmall">L’andata parte all’inizio dell’uscita. Il ritorno termina all’ora di rientro.</Text>
+      {intervals.map((item, index) => <View key={item.id} style={[layout.section, { padding: space.md, borderRadius: radius.md, backgroundColor: colors.surfaceContainer }]}>
+        <View style={layout.between}>
+          <Text variant="labelLarge">Momento all’aperto {index + 1}</Text>
+          <IconButton icon="close" accessibilityLabel={`Rimuovi momento ${index + 1}`}
+            onPress={() => { setError(''); setIntervals(prev => prev.filter(i => i.id !== item.id)); }} />
+        </View>
+        <View style={layout.row}>
+          <ClockField mode="date" value={item.start} onChange={value => updateInterval(item.id, { start: value, originalStart: undefined })} style={layout.grow} />
+          <ClockField mode="time" value={item.start} onChange={value => updateInterval(item.id, { start: value, originalStart: undefined })} />
+        </View>
+        <TextInput mode="outlined" label="Durata (minuti)" accessibilityLabel={`Durata (minuti), momento ${index + 1}`} keyboardType="decimal-pad" maxLength={7}
+          value={item.minutes} onChangeText={value => updateInterval(item.id, { minutes: value })} />
+        <View style={layout.wrap}>
+          <Chip selected={item.activity === 'still'} onPress={() => updateInterval(item.id, { activity: 'still' })}>Fermo</Chip>
+          <Chip selected={item.activity === 'walking'} onPress={() => updateInterval(item.id, { activity: 'walking' })}>A piedi</Chip>
+        </View>
+      </View>)}
+      <Button mode="contained-tonal" icon="plus" onPress={addInterval}>Aggiungi momento all’aperto</Button>
+    </> : !extending && <>
             <Text variant="labelLarge">Da quando starai fermo (facoltativo)</Text>
             {stop
               ? <View style={layout.row}>
@@ -169,9 +199,8 @@ export function PlanForm({ original, close, save, past, extending }: {
                   <IconButton icon="close" accessibilityLabel="Rimuovi sosta" onPress={() => setStop('')} />
                 </View>
               : <Button mode="contained-tonal" icon="clock-plus-outline" onPress={() => setStop(defaultStop)}>Aggiungi sosta</Button>}
-          </>}
-      </>}
-    {!!error && <Text>{error}</Text>}
+    </>}
+    {!!error && <Text accessibilityLiveRegion="polite" style={{ color: colors.error }}>{error}</Text>}
     <Button mode="contained" onPress={submit}>Salva orari</Button>
   </Sheet>;
 }

@@ -1,20 +1,44 @@
-import { hour, minute, time, type Advice, type Activity, type Change, type Garment, type Hour, type Outfit, type Outing, type Plan } from './model';
+import { hour, minute, outdoorSchedule, time, type Advice, type Activity, type Change, type Garment, type Hour, type Outfit, type Outing, type Plan } from './model';
 
-type Block = { at: number; end: number; feels: number; wet: boolean; wind: boolean; activity: Activity };
+type Section = 'start' | 'middle' | 'end';
+type Range = { start: number; end: number; activity: Activity; section?: Section };
+type Block = { at: number; end: number; feels: number; wet: boolean; wind: boolean; activity: Activity; section?: Section };
 type Example = { id: string; block: Block; garments: Garment[]; score: number; quality: number };
 
-export function blocksFor(plan: Plan, samples: Hour[]): Block[] {
-  if (plan.activity === 'inside' && plan.trip === 0) {
-    return [{ at: plan.start, end: plan.end, feels: 21, wet: false, wind: false, activity: 'inside' }];
-  }
-  const trip = Math.min(plan.trip * minute, (plan.end - plan.start) / 2);
-  const ranges = plan.activity === 'inside'
-    ? [{ start: plan.start, end: plan.start + trip, activity: 'walking' as const }, { start: plan.end - trip, end: plan.end, activity: 'walking' as const }]
-    : plan.stopAt && plan.stopAt > plan.start && plan.stopAt < plan.end
-      ? [{ start: plan.start, end: plan.stopAt, activity: plan.activity }, { start: plan.stopAt, end: plan.end, activity: 'still' as const }]
+function rangesFor(plan: Plan): Range[] {
+  if (plan.activity !== 'inside') {
+    return plan.stopAt && plan.stopAt > plan.start && plan.stopAt < plan.end
+      ? [{ start: plan.start, end: plan.stopAt, activity: plan.activity }, { start: plan.stopAt, end: plan.end, activity: 'still' }]
       : [{ start: plan.start, end: plan.end, activity: plan.activity }];
+  }
+  const schedule = outdoorSchedule(Math.min(plan.trip, (plan.end - plan.start) / (2 * minute)), plan.outdoor);
+  if (!schedule.outbound && !schedule.inbound && !schedule.intervals.length) {
+    return [{ start: plan.start, end: plan.end, activity: 'inside' }];
+  }
+  const outboundEnd = Math.min(plan.end, plan.start + schedule.outbound * minute);
+  const inboundStart = Math.max(outboundEnd, plan.end - schedule.inbound * minute);
+  const ranges: Range[] = [{ start: plan.start, end: outboundEnd, activity: 'walking', section: 'start' }];
+  let cursor = outboundEnd;
+  for (const interval of [...schedule.intervals].sort((a, b) => a.offset - b.offset)) {
+    const start = Math.max(cursor, plan.start + interval.offset * minute);
+    const end = Math.min(inboundStart, plan.start + (interval.offset + interval.minutes) * minute);
+    if (end <= start) continue;
+    ranges.push({ start, end, activity: interval.activity, section: 'middle' });
+    cursor = end;
+  }
+  ranges.push({ start: inboundStart, end: plan.end, activity: 'walking', section: 'end' });
+  return ranges.filter(r => r.end > r.start);
+}
+
+export function blocksFor(plan: Plan, samples: Hour[]): Block[] {
+  return weatherBlocks(rangesFor(plan), samples);
+}
+
+function weatherBlocks(ranges: Range[], samples: Hour[]): Block[] {
   const timeline = new Map(samples.map(h => [h.at, h]));
-  return ranges.flatMap(range => samples.flatMap(h => {
+  return ranges.flatMap<Block>(range => range.activity === 'inside'
+    ? [{ at: range.start, end: range.end, feels: 21, wet: false, wind: false, activity: range.activity }]
+    : samples.flatMap(h => {
     const at = Math.max(range.start, h.at);
     const end = Math.min(range.end, h.at + hour);
     const next = timeline.get(h.at + hour);
@@ -22,7 +46,7 @@ export function blocksFor(plan: Plan, samples: Hour[]): Block[] {
     const position = ((at + end) / 2 - h.at) / hour;
     return [{
       at, end, feels: h.feels + (next.feels - h.feels) * position,
-      wet: next.rain >= 0.3 || (next.chance ?? 0) >= 55, wind: h.wind >= 26 || next.gust >= 38, activity: range.activity,
+      wet: next.rain >= 0.3 || (next.chance ?? 0) >= 55, wind: h.wind >= 26 || next.gust >= 38, activity: range.activity, section: range.section,
     }];
   }));
 }
@@ -54,11 +78,14 @@ function examples(outings: Outing[]): Example[] {
       if (r.detail) return [];
       const { phase, at } = r;
       const point = at ?? (phase === 'start' ? plan.start : phase === 'end' ? plan.end - 1 : (plan.start + plan.end) / 2);
-      const hits = at == null && phase === 'all' ? blocks : blocks.filter(b => b.at <= point && b.end > point);
+      const hits = at == null && phase === 'all' ? blocks
+        : at == null && plan.activity === 'inside' && blocks.some(b => b.section)
+          ? blocks.filter(b => b.section === phase)
+          : blocks.filter(b => b.at <= point && b.end > point);
       if (at == null && phase === 'all' && r.comfort === 'good' && o.outfit.packed.length && !o.packedConfirmed) return [];
       return hits.map(b => ({
         id: o.id, block: { ...b, wet: o.weatherCorrection ? o.weatherCorrection === 'wet' : b.wet },
-        garments: wornAt(o.outfit, o.changes, (b.at + b.end) / 2),
+        garments: wornAt(o.outfit, o.changes, at ?? (b.at + b.end) / 2),
         score: r.comfort === 'good' ? 0 : r.comfort === 'cold' ? 1 : -1,
         quality: (newer.has(Math.floor(b.at / hour) * hour) && newer.has(Math.ceil(b.end / hour) * hour) ? 1 : 0.65)
           * (at == null && phase === 'all' && (hits.length > 2 || o.changes.length) ? 0.5 : 1),
@@ -82,9 +109,10 @@ function similar(block: Block, history: Example[]) {
 }
 
 export function recommend(plan: Plan, samples: Hour[], garments: Garment[], outings: Outing[], sensitivity: number, fixed?: Outfit): Advice | undefined {
-  const blocks = blocksFor(plan, samples);
+  const ranges = rangesFor(plan);
+  const blocks = weatherBlocks(ranges, samples);
   const duration = blocks.reduce((sum, b) => sum + b.end - b.at, 0);
-  const expected = plan.activity === 'inside' ? Math.min(2 * plan.trip * minute, plan.end - plan.start) : plan.end - plan.start;
+  const expected = ranges.reduce((sum, range) => sum + range.end - range.start, 0);
   if (!blocks.length || duration < expected - 1000) return undefined;
   const list = (slot: Garment['slot']) => garments.filter(g => g.slot === slot);
   const choose = (slot: Garment['slot'], heat: number, predicate = (_item: Garment) => true) =>

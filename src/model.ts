@@ -33,7 +33,9 @@ export const slotNames: Record<Slot, string> = {
 }
 export type Garment = { id: string; name: string; slot: Slot; warmth: number; rain?: boolean; wind?: boolean }
 export type Outfit = { worn: Garment[]; packed: Garment[] }
-export type Plan = { place: Place; start: number; end: number; activity: Activity; trip: number; stopAt?: number }
+export type OutdoorInterval = { offset: number; minutes: number; activity: 'walking' | 'still' }
+export type OutdoorSchedule = { outbound: number; inbound: number; intervals: OutdoorInterval[] }
+export type Plan = { place: Place; start: number; end: number; activity: Activity; trip: number; outdoor?: OutdoorSchedule; stopAt?: number }
 export type Change = { at: number; item: Garment; wear: boolean }
 export type Rating = {
   comfort: Comfort
@@ -63,8 +65,9 @@ export type Journal = {
   custom: Garment[]
   hidden: string[]
   removed?: string[]
-  homePlan?: { duration: number; activity: Activity; trip?: number }
+  homePlan?: { duration: number; activity: Activity; trip?: number; outdoor?: OutdoorSchedule }
   place: Place
+  locationMode?: 'automatic' | 'manual'
   sensitivity: number
   reminders: boolean
   reminderPromptSeen?: boolean
@@ -72,6 +75,20 @@ export type Journal = {
 
 export const minute = 60_000
 export const hour = 60 * minute
+export function outdoorSchedule(trip: number, saved?: OutdoorSchedule): OutdoorSchedule {
+  const minutes = Math.max(0, trip)
+  return saved ?? { outbound: minutes, inbound: minutes, intervals: [] }
+}
+
+export function outdoorFits(schedule: OutdoorSchedule, duration: number) {
+  const returnStart = duration - schedule.inbound
+  let end = schedule.outbound
+  for (const interval of [...schedule.intervals].sort((a, b) => a.offset - b.offset)) {
+    if (interval.offset < end - 0.00001) return false
+    end = interval.offset + interval.minutes
+  }
+  return end <= returnStart + 0.00001
+}
 export const rome: Place = { name: 'Roma', detail: 'Italia', latitude: 41.9, longitude: 12.5, timezone: 'Europe/Rome' }
 export const emptyJournal: Journal = {
   schema: 1,
@@ -81,6 +98,7 @@ export const emptyJournal: Journal = {
   removed: [],
   homePlan: { duration: 120, activity: 'walking', trip: 0 },
   place: rome,
+  locationMode: 'automatic',
   sensitivity: 0,
   reminders: false,
   reminderPromptSeen: false
@@ -157,10 +175,17 @@ export function parseJournal(raw: unknown): Journal {
     [h.at, h.temp, h.feels, h.rain, h.wind, h.gust, h.code].every(number) &&
     (h.chance === null || number(h.chance))
   const change = (c: Change) => c && number(c.at) && garment(c.item) && typeof c.wear === 'boolean'
+  const minutes = (value: number) => number(value) && value >= 0 && value <= 48 * 60
+  const schedule = (value: OutdoorSchedule | undefined) => value === undefined || (
+    value && minutes(value.outbound) && minutes(value.inbound) && Array.isArray(value.intervals) &&
+    value.intervals.every(i => i && minutes(i.offset) && minutes(i.minutes) && i.minutes > 0 &&
+      (i.activity === 'walking' || i.activity === 'still'))
+  )
 
   if (
     j?.schema !== 1 ||
     !place(j.place) ||
+    (j.locationMode !== undefined && j.locationMode !== 'automatic' && j.locationMode !== 'manual') ||
     !Array.isArray(j.outings) ||
     !Array.isArray(j.custom) ||
     !j.custom.every(garment) ||
@@ -177,6 +202,7 @@ export function parseJournal(raw: unknown): Journal {
         !Object.hasOwn(activityNames, j.homePlan.activity))) ||
     (j.homePlan?.trip !== undefined &&
       (!number(j.homePlan.trip) || j.homePlan.trip < 0 || j.homePlan.trip > (23 * 60 + 55) / 2)) ||
+    !schedule(j.homePlan?.outdoor) ||
     ![-1, 0, 1].includes(j.sensitivity) ||
     typeof j.reminders !== 'boolean' ||
     (j.reminderPromptSeen !== undefined && typeof j.reminderPromptSeen !== 'boolean') ||
@@ -191,6 +217,7 @@ export function parseJournal(raw: unknown): Journal {
         number(o.plan.end) &&
         o.plan.end > o.plan.start &&
         number(o.plan.trip) &&
+        schedule(o.plan.outdoor) &&
         (o.plan.stopAt === undefined || number(o.plan.stopAt)) &&
         (o.actualEnd === undefined || number(o.actualEnd)) &&
         Object.hasOwn(activityNames, o.plan.activity) &&
