@@ -31,7 +31,8 @@ import {
   remindersSupported,
   scheduleReminder
 } from './device'
-import { CityForm, GarmentForm, OutfitForm, PlanForm, localDate, parseLocal, planSummary } from './forms'
+import { CityForm, GarmentForm, OutfitForm, PlanForm, planSummary } from './forms'
+import { localDate, nextPresetWindow, parseLocal, timesForPreset } from './plan-time'
 import { Chip, HoldToDepart, ItemTile, Look, Panel, Reveal, Sheet, Timeline, WeatherHero, layout } from './ui'
 import { ClockField } from './clock'
 import { appearances, motion, radius, space, useDesign, weatherTheme, type Appearance } from './theme'
@@ -528,6 +529,7 @@ function AppContent({ language, firstLaunch, chooseLanguage }: {
     if (!name) return
     const preset: PlanPreset = {
       id: randomUUID(), name, duration, activity, trip, outdoor,
+      times: timesForPreset(plan),
       stopAfter: stopAt && stopAt > start && stopAt < end ? (stopAt - start) / minute : undefined
     }
     edit(j => ({
@@ -539,11 +541,20 @@ function AppContent({ language, firstLaunch, chooseLanguage }: {
   }
   function applyPreset(preset: PlanPreset) {
     const at = Date.now()
-    const departure = startTime ?? at
+    const window = nextPresetWindow(preset, at, currentPlace.timezone)
+    if (preset.times && !window) {
+      close()
+      setMessage(t("Non è stato possibile applicare gli orari del preset."))
+      return
+    }
+    const departure = window?.start ?? startTime ?? at
+    const nextDuration = window ? (window.end - window.start) / minute : preset.duration
+    const stopAfter = preset.stopAfter
     setNow(at)
     setShowPlan(false)
-    rememberHomePlan(preset.duration, preset.activity, { trip: preset.trip ?? 0, outdoor: preset.outdoor }, preset.id)
-    setStopAt(preset.stopAfter === undefined ? undefined : departure + preset.stopAfter * minute)
+    if (window) setStart(window.start)
+    rememberHomePlan(nextDuration, preset.activity, { trip: preset.trip ?? 0, outdoor: preset.outdoor }, preset.id)
+    setStopAt(stopAfter !== undefined && stopAfter < nextDuration ? departure + stopAfter * minute : undefined)
     close()
   }
   function begin(outfit: Outfit, backfill = pastPlan, fromSaved?: Outing) {
@@ -1475,6 +1486,11 @@ function AppContent({ language, firstLaunch, chooseLanguage }: {
               {presets.map((preset, index) => {
                 const route = outdoorSchedule(preset.trip ?? 0, preset.outdoor)
                 const summary = [t(activityNames[preset.activity]), presetDuration(preset.duration)]
+                if (preset.times) {
+                  const { departure, return: arrival, returnDayOffset } = preset.times
+                  const dayLabel = returnDayOffset === 1 ? t("+1 giorno") : t("+{0} giorni", returnDayOffset)
+                  summary.unshift(`${departure}–${arrival}${returnDayOffset ? ` (${dayLabel})` : ''}`)
+                }
                 if (preset.activity === 'inside') {
                   summary.push(t("Andata {0} · Ritorno {1}", presetDuration(route.outbound), presetDuration(route.inbound)))
                   if (route.intervals.length) summary.push(t("Momenti all’aperto: {0}", route.intervals.length))

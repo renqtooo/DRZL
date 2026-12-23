@@ -5,6 +5,7 @@ import { ActivityIndicator, Button, Divider, Icon, IconButton, List, Switch, Tex
 import { searchPlaces } from './weather';
 import { Chip, Sheet, icons, layout } from './ui';
 import { ClockField } from './clock';
+import { localDate, parseLocal } from './plan-time';
 import { radius, space, useDesign } from './theme';
 import { activityNames, garmentName, placeName, date, hour, minute, outdoorFits, outdoorSchedule, slotNames, time, type Activity, type Garment, type OutdoorInterval, type Outfit, type Place, type Plan, type Slot } from './model';
 
@@ -43,19 +44,6 @@ export function CityForm({ close, choose, useLocation, automatic, locating, loca
     {results.map((place, index) => <List.Item key={`${place.name}-${index}`} title={placeName(place)} description={place.detail}
       onPress={() => choose(place)} left={props => <List.Icon {...props} icon="map-marker-outline" />} />)}
   </Sheet>;
-}
-
-export function localDate(at: number, zone: string) {
-  return new Intl.DateTimeFormat('sv-SE', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(at);
-}
-export function parseLocal(input: string, zone: string) {
-  if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(input)) return NaN;
-  const stamp = (value: string) => Date.parse(value.replace(' ', 'T') + ':00Z');
-  const naive = stamp(input);
-  if (!Number.isFinite(naive)) return NaN;
-  let at = naive;
-  for (let i = 0; i < 3; i++) at += naive - stamp(localDate(at, zone));
-  return localDate(at, zone) === input ? at : NaN;
 }
 
 type OutdoorDraft = { id: number; start: string; originalStart?: number; minutes: string; activity: OutdoorInterval['activity'] };

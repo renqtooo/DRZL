@@ -46,7 +46,8 @@ export type Rating = {
 }
 export type Advice = { outfit: Outfit; changes: Change[]; cases: string[]; reason: string; personalReason?: string }
 export type HomePlan = { duration: number; activity: Activity; trip?: number; outdoor?: OutdoorSchedule }
-export type PlanPreset = HomePlan & { id: string; name: string; stopAfter?: number }
+export type PresetTimes = { departure: string; return: string; returnDayOffset: number }
+export type PlanPreset = HomePlan & { id: string; name: string; times?: PresetTimes; stopAfter?: number }
 export type Outing = {
   id: string
   plan: Plan
@@ -198,6 +199,9 @@ export function parseJournal(raw: unknown): Journal {
     minutes(p.duration) && p.duration > 0 && Object.hasOwn(activityNames, p.activity) &&
     (p.trip === undefined || (minutes(p.trip) && p.trip <= (23 * 60 + 55) / 2)) &&
     schedule(p.outdoor)
+  const clock = (value: string) => typeof value === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)
+  const presetTimes = (value: PresetTimes) => value && clock(value.departure) && clock(value.return) &&
+    Number.isInteger(value.returnDayOffset) && value.returnDayOffset >= 0 && value.returnDayOffset <= 3
 
   if (
     j?.schema !== 1 ||
@@ -215,6 +219,7 @@ export function parseJournal(raw: unknown): Journal {
     (j.homePlan?.presetId !== undefined && typeof j.homePlan.presetId !== 'string') ||
     (j.presets !== undefined && (!Array.isArray(j.presets) || !j.presets.every(p =>
       homePlan(p) && typeof p.id === 'string' && typeof p.name === 'string' && p.name.trim().length > 0 &&
+      (p.times === undefined || presetTimes(p.times)) &&
       (p.stopAfter === undefined || (minutes(p.stopAfter) && p.stopAfter > 0 && p.stopAfter < p.duration)) &&
       (p.activity !== 'inside' || outdoorFits(outdoorSchedule(p.trip ?? 0, p.outdoor), p.duration))
     ))) ||
