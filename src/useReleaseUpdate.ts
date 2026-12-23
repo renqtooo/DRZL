@@ -30,8 +30,12 @@ function validRelease(value: unknown): ReleaseUpdate | undefined {
   const filename = `DRZL-v${version}.apk`;
   const asset = release.assets.find(item => item && typeof item === 'object' && item.name === filename);
   if (!asset || typeof asset.browser_download_url !== 'string') return undefined;
-  const apkUrl = `https://github.com/${repository}/releases/download/v${version}/${filename}`;
-  if (asset.browser_download_url !== apkUrl) return undefined;
+  const github = 'https://github.com/';
+  const assetPath = `/releases/download/v${version}/${filename}`;
+  const apkUrl = asset.browser_download_url;
+  if (!apkUrl.startsWith(github) || !apkUrl.endsWith(assetPath)) return undefined;
+  // GitHub returns the repository's display casing in browser_download_url.
+  if (apkUrl.slice(github.length, -assetPath.length).toLowerCase() !== repository.toLowerCase()) return undefined;
   return { version, apkUrl };
 }
 
